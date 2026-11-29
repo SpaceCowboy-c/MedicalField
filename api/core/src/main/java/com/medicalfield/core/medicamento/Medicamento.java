@@ -6,7 +6,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.util.UUID;
 
 //O Medicamento.java é a classe Java que representa uma linha da tabela medicamento do banco: 
 // cada atributo é uma coluna, e cada objeto é um medicamento.
@@ -15,7 +14,7 @@ import java.util.UUID;
 public class Medicamento {
 
     @Id
-    private UUID id;
+    private Integer id;
 
     private String nome;
 
@@ -37,7 +36,7 @@ public class Medicamento {
     @Column(name = "deletado_em")
     private OffsetDateTime deletadoEm;
 
-    public UUID getId() { return id; }
+    public Integer getId() { return id; }
     public String getNome() { return nome; }
     public String getPrincipioAtivo() { return principioAtivo; }
     public String getApresentacao() { return apresentacao; }
