@@ -36,13 +36,31 @@ public class Medicamento {
     @Column(name = "deletado_em")
     private OffsetDateTime deletadoEm;
 
-    public Integer getId() { return id; }
-    public String getNome() { return nome; }
-    public String getPrincipioAtivo() { return principioAtivo; }
-    public String getApresentacao() { return apresentacao; }
-    public BigDecimal getDoseMaximaDiaMg() { return doseMaximaDiaMg; }
-    public String getContraindicacoes() { return contraindicacoes; }
-    public OffsetDateTime getServidorEm() { return servidorEm; }
-    public Integer getVersao() { return versao; }
-    public OffsetDateTime getDeletadoEm() { return deletadoEm; }
+    public Integer getId() { 
+        return id; 
+    }
+    public String getNome() { 
+        return nome; 
+    }
+    public String getPrincipioAtivo() { 
+        return principioAtivo; 
+    }
+    public String getApresentacao() { 
+        return apresentacao; 
+    }
+    public BigDecimal getDoseMaximaDiaMg() { 
+        return doseMaximaDiaMg; 
+    }
+    public String getContraindicacoes() { 
+        return contraindicacoes; 
+    }
+    public OffsetDateTime getServidorEm() { 
+        return servidorEm; 
+    }
+    public Integer getVersao() { 
+        return versao; 
+    }
+    public OffsetDateTime getDeletadoEm() { 
+        return deletadoEm; 
+    }
 }

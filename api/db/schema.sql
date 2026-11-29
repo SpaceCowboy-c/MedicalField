@@ -43,7 +43,7 @@ CREATE TABLE prontuario (
 );
 
 CREATE TABLE medicamento (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id SERIAL PRIMARY KEY DEFAULT gen_random_uuid(),
   nome VARCHAR(150) NOT NULL,
   principio_ativo VARCHAR(150),
   apresentacao VARCHAR(100),
