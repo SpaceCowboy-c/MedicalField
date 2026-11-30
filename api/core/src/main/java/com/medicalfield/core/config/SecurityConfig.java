@@ -21,9 +21,10 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())                     
             .cors(cors -> {})                                  
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))  
-            .authorizeHttpRequests(a -> a  // Define as regras de autorização para acessar os endpoints da API.
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .anyRequest().authenticated())                 
+            .authorizeHttpRequests(a -> a
+            .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+            .requestMatchers("/error").permitAll()
+            .anyRequest().authenticated())               
             .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
                 res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 res.setContentType("application/json");
