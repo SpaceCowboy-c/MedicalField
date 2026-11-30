@@ -3,14 +3,13 @@ import {
     View,
     Text,
     TextInput,
-    Button,
+    TouchableOpacity,
     StyleSheet,
     ActivityIndicator,
 } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { login, AuthError, Profissional } from "../../services/auth_service";
 
-// A tela recebe uma função "aoLogar" do App.tsx.
-// Quando o login der certo, ela é chamada com o usuário, e o App troca de tela.
 type Props = {
     aoLogar: (profissional: Profissional, token: string) => void;
 };
@@ -18,18 +17,15 @@ type Props = {
 export default function AuthScreen({ aoLogar }: Props) {
     const [email, setEmail] = useState("");
     const [senha, setSenha] = useState("");
-
     const [carregando, setCarregando] = useState(false);
     const [erro, setErro] = useState("");
 
-    // Chamada quando o botão "Entrar" é tocado
     async function entrar() {
         setErro("");
         setCarregando(true);
         try {
-           
-            const resposta = await login(email, senha);  // Chama POST /auth/login (auth_service.ts)
-            aoLogar(resposta.profissional, resposta.token); //deu certo troca de tela
+            const resposta = await login(email, senha);
+            aoLogar(resposta.profissional, resposta.token);
         } catch (e) {
             setErro(e instanceof AuthError ? e.message : "Erro inesperado");
         } finally {
@@ -39,39 +35,125 @@ export default function AuthScreen({ aoLogar }: Props) {
 
     return (
         <View style={styles.container}>
-            <Text style={styles.titulo}>MedicalField</Text>
+            {/* Header ondulado no topo */}
+            <View>
+                <View style={styles.header}>
+                    <Text style={styles.titulo}>MedicalField</Text>
+                </View>
+                <Svg
+                    height={70}
+                    width="100%"
+                    viewBox="0 0 1440 320"
+                    preserveAspectRatio="none"
+                    style={styles.ondaTopo}
+                >
+                    <Path
+                        fill="#1E90FF"
+                        d="M0,160 C360,300 1080,20 1440,160 L1440,0 L0,0 Z"
+                    />
+                </Svg>
+            </View>
 
-            <TextInput
-                style={styles.campo}
-                placeholder="Email"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-            />
+            {/* Campos de login */}
+            <View style={styles.formulario}>
+                <TextInput
+                    style={styles.campo}
+                    placeholder="Email"
+                    placeholderTextColor="#9CA3AF"
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                />
 
-            <TextInput
-                style={styles.campo}
-                placeholder="Senha"
-                value={senha}
-                onChangeText={setSenha}
-                secureTextEntry
-            />
+                <TextInput
+                    style={styles.campo}
+                    placeholder="Senha"
+                    placeholderTextColor="#9CA3AF"
+                    value={senha}
+                    onChangeText={setSenha}
+                    secureTextEntry
+                />
 
-            {erro !== "" && <Text style={styles.erro}>{erro}</Text>}
+                {erro !== "" && <Text style={styles.erro}>{erro}</Text>}
 
-            {carregando ? (
-                <ActivityIndicator />
-            ) : (
-                <Button title="Entrar" onPress={entrar} />
-            )}
+                <TouchableOpacity
+                    style={styles.botao}
+                    onPress={entrar}
+                    disabled={carregando}
+                    activeOpacity={0.85}
+                >
+                    {carregando ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                        <Text style={styles.textoBotao}>Entrar</Text>
+                    )}
+                </TouchableOpacity>
+            </View>
+
+            {/* Onda na parte inferior */}
+            <Svg
+                height={100}
+                width="100%"
+                viewBox="0 0 1440 320"
+                preserveAspectRatio="none"
+            >
+                <Path
+                    fill="#1E90FF"
+                    d="M0,160 C360,20 1080,300 1440,160 L1440,320 L0,320 Z"
+                />
+            </Svg>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
-    titulo: { fontSize: 28, fontWeight: "bold", textAlign: "center" },
-    campo: { borderWidth: 1, borderColor: "#999", borderRadius: 6, padding: 10 },
-    erro: { color: "red", textAlign: "center" },
+    container: {
+        flex: 1,
+        backgroundColor: "#FFFFFF",
+        justifyContent: "space-between",
+    },
+    header: {
+        backgroundColor: "#1E90FF",
+        paddingTop: 75,
+        paddingBottom: 20,
+        alignItems: "center",
+    },
+    ondaTopo: {
+        marginTop: -1,
+    },
+    titulo: {
+        fontSize: 32,
+        fontWeight: "bold",
+        color: "#FFFFFF",
+    },
+    formulario: {
+        paddingHorizontal: 28,
+        gap: 16,
+    },
+    campo: {
+        backgroundColor: "#F3F4F6",
+        borderRadius: 30,
+        paddingVertical: 14,
+        paddingHorizontal: 20,
+        fontSize: 16,
+        color: "#1F2937",
+    },
+    botao: {
+        backgroundColor: "#1E90FF",
+        borderRadius: 30,
+        paddingVertical: 15,
+        alignItems: "center",
+        marginTop: 8,
+    },
+    textoBotao: {
+        color: "#FFFFFF",
+        fontSize: 16,
+        fontWeight: "bold",
+    },
+    erro: {
+        color: "#DC2626",
+        textAlign: "center",
+        fontSize: 14,
+    },
 });
