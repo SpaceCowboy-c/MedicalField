@@ -10,28 +10,34 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-//arquivo de condigurações do sistema
-//organiza as regras de segurança, determinando quais requisições precisam de autenticação e como o acesso será controlado.
 @Configuration
 public class SecurityConfig {
 
-    @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, JwtFilter jwtFilter) throws Exception {
-        http
-            .csrf(csrf -> csrf.disable())                     
-            .cors(cors -> {})                                  
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))  
-            .authorizeHttpRequests(a -> a
+  @Bean
+SecurityFilterChain filterChain(HttpSecurity http, JwtFilter jwtFilter) throws Exception {
+    http
+        .csrf(csrf -> csrf.disable())
+        .cors(cors -> {})
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(a -> a
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
             .requestMatchers("/error").permitAll()
-            .anyRequest().authenticated())               
-            .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
+            .requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa", "/atendimento").hasRole("ADMIN")
+            .anyRequest().authenticated())
+        .exceptionHandling(e -> e
+            .authenticationEntryPoint((req, res, ex) -> {
                 res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 res.setContentType("application/json");
                 res.setCharacterEncoding("UTF-8");
                 res.getWriter().write("{\"erro\":\"Token não informado ou inválido\"}");
+            })
+            .accessDeniedHandler((req, res, ex) -> {
+                res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                res.setContentType("application/json");
+                res.setCharacterEncoding("UTF-8");
+                res.getWriter().write("{\"erro\":\"Acesso restrito ao perfil administrador\"}");
             }))
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
-        return http.build();
+        .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+    return http.build();
     }
-}
+}   
