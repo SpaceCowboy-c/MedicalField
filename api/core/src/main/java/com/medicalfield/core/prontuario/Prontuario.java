@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import com.medicalfield.core.prontuario.DTO.ProntuarioRequest;
 
 @Entity
 @Table(name = "prontuario")
@@ -60,6 +61,17 @@ public class Prontuario {
         this.atualizadoEm = atualizadoEm;
         this.servidorEm = OffsetDateTime.now();
         this.versao = 1;
+    }
+
+    public void atualizarDe(ProntuarioRequest r, OffsetDateTime atualizadoEm) {
+        this.tipoSanguineo = r.tipoSanguineo();
+        this.alergias = r.alergias();
+        this.condicoesCronicas = r.condicoesCronicas();
+        this.usoContinuo = r.usoContinuo();
+        this.observacoes = r.observacoes();
+        this.atualizadoEm = atualizadoEm;
+        this.servidorEm = OffsetDateTime.now();
+        this.versao = this.versao + 1;
     }
 
     public UUID getId() { 

@@ -41,12 +41,12 @@ public class AuditoriaFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
         } finally {
             try {
-                // Só há profissional se o JwtFilter validou o token
                 Integer profissionalId = null;
-                Authentication a = SecurityContextHolder.getContext().getAuthentication();
-                if (a != null && a.getPrincipal() instanceof Profissional p) {
-                    profissionalId = p.id();
-                }
+                    Object attr = req.getAttribute("profissional");
+                if (attr instanceof Profissional p) {
+                  profissionalId = p.id();
+            }
+              
                 jdbc.update("""
                     INSERT INTO log_acesso
                       (data_hora, ip_cliente, profissional_id, metodo, rota, status_code, tempo_ms, servico)

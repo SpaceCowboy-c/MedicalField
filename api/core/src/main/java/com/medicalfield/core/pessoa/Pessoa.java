@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import com.medicalfield.core.pessoa.DTO.PessoaRequest;
 
 // Entidade: cada objeto desta classe é uma linha da tabela "pessoa"
 @Entity
@@ -61,6 +62,19 @@ public class Pessoa {
         this.atualizadoEm = atualizadoEm;
         this.servidorEm = OffsetDateTime.now(); 
         this.versao = 1;
+    }
+
+    // Atualiza esta pessoa com os dados vindos do app (usado na sincronização)
+    public void atualizarDe(PessoaRequest r, OffsetDateTime atualizadoEm) {
+        this.nome = r.nome();
+        this.cpf = r.cpf();
+        this.dataNascimento = r.dataNascimento();
+        this.sexo = r.sexo();
+        this.telefone = r.telefone();
+        this.email = r.email();
+        this.atualizadoEm = atualizadoEm;           // hora da edição no celular
+        this.servidorEm = OffsetDateTime.now();     // carimbo do servidor
+        this.versao = this.versao + 1;              // sobe a versão
     }
 
 

@@ -47,6 +47,7 @@ public class JwtFilter extends OncePerRequestFilter {
                         c.get("registro", String.class),
                         c.get("perfil", String.class),
                         c.get("nome", String.class));
+                        req.setAttribute("profissional", p);
 
                  // Cria o objeto de autenticação do Spring Security.
                 var auth = new UsernamePasswordAuthenticationToken(
