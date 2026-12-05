@@ -1,7 +1,8 @@
+
 import { useState } from "react";
-import { View, Text, Button, StyleSheet } from "react-native";
 import { Profissional } from "../../services/auth_service";
-import Navbar, { Aba } from "../../components/navbar"; // ajuste o caminho se necessário
+import Navbar, { Aba } from "../../components/navbar";
+import "./home_screen.css";
 
 type Props = {
     profissional: Profissional;
@@ -12,52 +13,48 @@ export default function HomeScreen({ profissional, aoSair }: Props) {
     const [abaAtiva, setAbaAtiva] = useState<Aba>("home");
 
     return (
-        <View style={styles.tela}>
+        <div className="home-tela">
+
             {/* Conteúdo da aba selecionada */}
-            <View style={styles.conteudo}>
+            <div className="home-conteudo">
+
                 {abaAtiva === "home" && (
                     <>
-                        <Text style={styles.titulo}>Home</Text>
-                        <Text>Nome: {profissional.nome}</Text>
-                        <Text>Perfil: {profissional.perfil}</Text>
-                        <Text>Registro: {profissional.registro}</Text>
-                        <Button title="Sair" onPress={aoSair} />
+                        <h1 className="home-titulo">Home</h1>
+
+                        <p>Nome: {profissional.nome}</p>
+                        <p>Perfil: {profissional.perfil}</p>
+                        <p>Registro: {profissional.registro}</p>
+
+                        <button
+                            className="home-botao-sair"
+                            onClick={aoSair}
+                        >
+                            Sair
+                        </button>
                     </>
                 )}
 
                 {abaAtiva === "pacientes" && (
-                    <Text style={styles.titulo}>Pacientes</Text>
+                    <h1 className="home-titulo">Pacientes</h1>
                 )}
 
                 {abaAtiva === "agenda" && (
-                    <Text style={styles.titulo}>Agenda</Text>
+                    <h1 className="home-titulo">Agenda</h1>
                 )}
 
                 {abaAtiva === "perfil" && (
-                    <Text style={styles.titulo}>Perfil</Text>
+                    <h1 className="home-titulo">Perfil</h1>
                 )}
-            </View>
+
+            </div>
 
             {/* Barra de navegação fixa embaixo */}
-            <Navbar abaAtiva={abaAtiva} aoMudarAba={setAbaAtiva} />
-        </View>
+            <Navbar
+                abaAtiva={abaAtiva}
+                aoMudarAba={setAbaAtiva}
+            />
+
+        </div>
     );
 }
-
-const styles = StyleSheet.create({
-    tela: {
-        flex: 1,
-        backgroundColor: "#FFFFFF",
-    },
-    conteudo: {
-        flex: 1,
-        justifyContent: "center",
-        padding: 24,
-        gap: 12,
-    },
-    titulo: {
-        fontSize: 28,
-        fontWeight: "bold",
-        textAlign: "center",
-    },
-});
