@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { openApiDocument } from "./docs/openapi";
 
 // Verifica se todas as variáveis obrigatórias estão configuradas.
 for (const v of ["JWT_SECRET", "DB_NAME", "DB_USER", "DB_PASSWORD"]) {
@@ -22,6 +23,10 @@ app.use(auditoria);
 
 app.get("/health", (_req, res) => {
     res.json({ status: "ok", servico: "auth" });
+});
+// Disponibiliza a documentação OpenAPI em formato JSON.
+app.get("/openapi.json", (_req, res) => {
+    res.json(openApiDocument);
 });
 
 app.use("/auth", authRouter); // Registra as rotas de autenticação com o prefixo /auth.
