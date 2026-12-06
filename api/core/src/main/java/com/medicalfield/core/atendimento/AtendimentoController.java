@@ -4,12 +4,15 @@ import com.medicalfield.core.atendimento.DTO.AtendimentoRequest;
 import com.medicalfield.core.atendimento.DTO.MedicamentoAdministradoRequest;
 import com.medicalfield.core.medicamento.Medicamento;
 import com.medicalfield.core.medicamento.MedicamentoRepository;
+import com.medicalfield.core.pessoa.Pessoa;
+import com.medicalfield.core.pessoa.PessoaRepository;
 import com.medicalfield.core.prontuario.Prontuario;
 import com.medicalfield.core.prontuario.ProntuarioRepository;
 import com.medicalfield.core.security.Profissional;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,13 +32,16 @@ public class AtendimentoController {
     private final AtendimentoRepository repo;
     private final ProntuarioRepository prontuarioRepo;
     private final MedicamentoRepository medicamentoRepo;
+    private final PessoaRepository pessoaRepo;
 
     public AtendimentoController(AtendimentoRepository repo,
             ProntuarioRepository prontuarioRepo,
-            MedicamentoRepository medicamentoRepo) {
+            MedicamentoRepository medicamentoRepo,
+            PessoaRepository pessoaRepo) {
         this.repo = repo;
         this.prontuarioRepo = prontuarioRepo;
         this.medicamentoRepo = medicamentoRepo;
+        this.pessoaRepo = pessoaRepo;
     }
 
     @GetMapping("/atendimento")
@@ -54,7 +60,25 @@ public class AtendimentoController {
                 repo.findByProntuarioIdAndDeletadoEmIsNullOrderByDataHoraDesc(prontuario.get().getId()));
     }
 
-    // POST /atendimento
+    // GET /atendimento/ficha/{id}: atendimento + prontuário + pessoa (usado pelo Docs).
+    // Aqui {id} é o do ATENDIMENTO.
+    @GetMapping("/atendimento/ficha/{id}")
+    public ResponseEntity<?> ficha(@PathVariable UUID id) {
+        Optional<Atendimento> at = repo.findById(id);
+        if (at.isEmpty() || at.get().getDeletadoEm() != null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("erro", "Atendimento não encontrado"));
+        }
+        Prontuario pr = prontuarioRepo.findById(at.get().getProntuarioId()).orElse(null);
+        Pessoa pe = pr == null ? null : pessoaRepo.findById(pr.getPessoaId()).orElse(null);
+
+        Map<String, Object> corpo = new HashMap<>();
+        corpo.put("atendimento", at.get());
+        corpo.put("prontuario", pr);
+        corpo.put("pessoa", pe);
+        return ResponseEntity.ok(corpo);
+    }
+
     @PostMapping("/atendimento")
     public ResponseEntity<?> criar(@Valid @RequestBody AtendimentoRequest req,
             @AuthenticationPrincipal Profissional profissional) {
