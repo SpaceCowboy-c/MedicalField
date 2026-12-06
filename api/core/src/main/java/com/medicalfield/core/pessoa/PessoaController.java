@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.PathVariable;
 
 //classe que controla as requisições
 @RestController
@@ -49,5 +52,13 @@ public class PessoaController {
     @GetMapping("/pessoa")
     public List<Pessoa> listar() {
         return repo.findByDeletadoEmIsNullOrderByNome();
+    }
+    // GET /pessoa/{id}: uma pessoa (ADMIN e SOCORRISTA)
+    @GetMapping("/pessoa/{id}")
+    public ResponseEntity<?> buscar(@PathVariable UUID id) {
+        return repo.findById(id)
+            .<ResponseEntity<?>>map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("erro", "Pessoa não encontrada")));
 }
 }
