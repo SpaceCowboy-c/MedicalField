@@ -1,18 +1,20 @@
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
-from fastapi import Header, HTTPException
 import config
 
-def autenticar(authorization: str = Header(default="")) -> dict:
-    partes = authorization.split(" ")
-    if len(partes) != 2 or partes[0] != "Bearer":
+esquema = HTTPBearer(auto_error=False)
+
+def autenticar(cred: HTTPAuthorizationCredentials = Depends(esquema)) -> dict:
+    if cred is None:
         raise HTTPException(status_code=401, detail="Token não informado")
     try:
-        payload = jwt.decode(partes[1], config.JWT_SECRET, algorithms=["HS256"])
+        payload = jwt.decode(cred.credentials, config.JWT_SECRET, algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Token inválido ou expirado")
     return {
         "id": int(payload["sub"]),
         "perfil": payload.get("perfil"),
         "nome": payload.get("nome"),
-        "token": partes[1],   # repassado ao Core
+        "token": cred.credentials,
     }

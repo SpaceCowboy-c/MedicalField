@@ -24,12 +24,13 @@ app.use(auditoria);
 app.get("/health", (_req, res) => {
     res.json({ status: "ok", servico: "auth" });
 });
-// Disponibiliza a documentação OpenAPI em formato JSON.
-app.get("/openapi.json", (_req, res) => {
+
+// Disponibiliza a documentação OpenAPI em formato JSON
+app.get("/api-docs.json", (_req, res) => {
     res.json(openApiDocument);
 });
 
-app.use("/auth", authRouter); // Registra as rotas de autenticação com o prefixo /auth.
+app.use("/auth", authRouter);
 
 app.use((_req, res) => {
     res.status(404).json({ erro: "Rota não encontrada" }); // Retorna HTTP 404.

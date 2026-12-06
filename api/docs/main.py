@@ -10,7 +10,8 @@ from typing import Optional
 from pydantic import BaseModel, EmailStr
 import email_adapter
 
-app = FastAPI(title="MedicalField - Documentos")
+app = FastAPI(title="MedicalField - Documentos",
+              servers=[{"url": "http://localhost:8083"}])
 app.add_middleware(BaseHTTPMiddleware, dispatch=auditoria.auditoria)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
