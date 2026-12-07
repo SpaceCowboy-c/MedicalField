@@ -31,7 +31,9 @@ public class SecurityConfig {
                 ).permitAll()
 
                 // Mantém as permissões das rotas existentes
-                .requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa", "/atendimento").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa")
+                .hasAnyRole("ADMIN", "SOCORRISTA").requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/atendimento").hasAnyRole("ADMIN", "SOCORRISTA")
                 .anyRequest().authenticated()
             )
             .exceptionHandling(e -> e

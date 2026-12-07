@@ -1,27 +1,52 @@
+
 import { useState } from "react";
 import AuthScreen from "./src/features/auth/auth_screen";
 import HomeScreen from "./src/features/home/home_screen";
+import SocorristaScreen from "./src/features/socorrista/socorrista_screen";
 import { Profissional } from "./src/services/auth_service";
+import { useEffect } from "react";
+import { iniciarBanco } from "./src/database";
 
 export default function App() {
-  // Guarda quem está logado e o token. Se for null, ninguém logou.
   const [profissional, setProfissional] = useState<Profissional | null>(null);
   const [token, setToken] = useState<string | null>(null);
 
-  // Logado: mostra a Home
+  useEffect(() => {
+  iniciarBanco().catch((erro) => {
+    console.error("Erro ao inicializar banco local:", erro);
+  });
+}, []);
+
+
+  function sair() {
+    setProfissional(null);
+    setToken(null);
+  }
+
+  // Se estiver autenticado, verifica o perfil.
   if (profissional && token) {
+    // Portal administrativo
+    if (profissional.perfil === "ADMIN") {
+      return (
+        <HomeScreen
+          profissional={profissional}
+          token={token}
+          aoSair={sair}
+        />
+      );
+    }
+
+    // Interface do socorrista
     return (
-      <HomeScreen
+      <SocorristaScreen
         profissional={profissional}
-        aoSair={() => {
-          setProfissional(null);
-          setToken(null);
-        }}
+        token={token}
+        aoSair={sair}
       />
     );
   }
 
-  // Não logado: mostra o login
+  // Tela de login
   return (
     <AuthScreen
       aoLogar={(p, t) => {

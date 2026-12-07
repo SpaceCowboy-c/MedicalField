@@ -1,13 +1,22 @@
+
 .navbar {
     position: sticky;
-    top: 16px;
+    top: 12px;
     z-index: 100;
 
-    width: calc(100% - 48px);
-    max-width: 1200px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
 
-    margin: 16px auto 0;
-    padding: 12px 24px;
+    width: calc(100% - 48px);
+    max-width: 1400px;
+    min-height: 76px;
+
+    margin: 12px auto 0;
+    padding: 12px 20px;
+
+    box-sizing: border-box;
 
     background-color: #FFFFFF;
     border: 1px solid #E5E7EB;
@@ -16,32 +25,73 @@
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
 }
 
-.navbar-itens {
+/* Identidade do sistema */
+.navbar-marca {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    flex-shrink: 0;
+}
+
+.navbar-logo {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 48px;
+
+    width: 42px;
+    height: 42px;
+
+    background-color: #1D63ED;
+    border-radius: 11px;
+}
+
+.navbar-marca-texto {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.navbar-marca-texto strong {
+    color: #1F2937;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.navbar-marca-texto span {
+    color: #9CA3AF;
+    font-size: 11px;
+}
+
+/* Opções da navegação */
+.navbar-itens {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+
+    min-width: 0;
 }
 
 .navbar-botao {
     display: flex;
-    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 9px;
+    gap: 7px;
 
-    padding: 10px 16px;
+    padding: 11px 12px;
 
-    background: none;
+    background: transparent;
     border: none;
     border-radius: 10px;
 
     cursor: pointer;
+    white-space: nowrap;
+
     transition: background-color 0.2s;
 }
 
 .navbar-botao span {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
 }
 
@@ -58,22 +108,38 @@
     outline-offset: 3px;
 }
 
-/* Adaptação para telas menores */
-@media (max-width: 600px) {
+/* Telas médias */
+@media (max-width: 1100px) {
     .navbar {
-        width: calc(100% - 24px);
-        padding: 10px 8px;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
     }
 
     .navbar-itens {
-        justify-content: space-around;
+        justify-content: flex-start;
+        width: 100%;
+        overflow-x: auto;
+        padding-bottom: 4px;
+    }
+}
+
+/* Celulares */
+@media (max-width: 600px) {
+    .navbar {
+        width: calc(100% - 24px);
+        margin-top: 10px;
+        padding: 12px;
+    }
+
+    .navbar-itens {
         gap: 4px;
     }
 
     .navbar-botao {
         flex-direction: column;
-        gap: 4px;
-        padding: 8px;
+        gap: 5px;
+        padding: 9px 12px;
     }
 
     .navbar-botao span {

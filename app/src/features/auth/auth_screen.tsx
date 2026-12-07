@@ -7,7 +7,12 @@ type Props = {
     aoLogar: (profissional: Profissional, token: string) => void;
 };
 
+type PerfilAcesso = "ADMIN" | "SOCORRISTA";
+
 export default function AuthScreen({ aoLogar }: Props) {
+    const [perfilSelecionado, setPerfilSelecionado] =
+        useState<PerfilAcesso>("ADMIN");
+
     const [email, setEmail] = useState("");
     const [senha, setSenha] = useState("");
     const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -21,9 +26,23 @@ export default function AuthScreen({ aoLogar }: Props) {
 
         try {
             const resposta = await login(email, senha);
+
+            // Confere se o perfil corresponde ao acesso selecionado.
+            if (resposta.profissional.perfil !== perfilSelecionado) {
+                setErro(
+                    "Este usuário não possui acesso a esta área."
+                );
+                return;
+            }
+
             aoLogar(resposta.profissional, resposta.token);
+
         } catch (err) {
-            setErro(err instanceof AuthError ? err.message : "Erro inesperado");
+            setErro(
+                err instanceof AuthError
+                    ? err.message
+                    : "Erro inesperado"
+            );
         } finally {
             setCarregando(false);
         }
@@ -32,11 +51,12 @@ export default function AuthScreen({ aoLogar }: Props) {
     return (
         <div className="auth-page">
             <div className="auth-card">
+
                 <div className="auth-header-wrapper">
                     <div className="auth-header">
                         <h1 className="auth-titulo">MedicalField</h1>
                         <p className="auth-subtitulo">
-                            Acesso ao painel 
+                            Sistema de Atendimento Médico de Emergência
                         </p>
                     </div>
 
@@ -54,6 +74,55 @@ export default function AuthScreen({ aoLogar }: Props) {
                 </div>
 
                 <form className="auth-formulario" onSubmit={entrar}>
+
+                    <h3 className="auth-acesso-titulo">
+                        Selecione o tipo de acesso
+                    </h3>
+
+                    <div className="auth-perfis">
+
+                        <button
+                            type="button"
+                            className={`auth-perfil ${
+                                perfilSelecionado === "ADMIN"
+                                    ? "auth-perfil-ativo"
+                                    : ""
+                            }`}
+                            onClick={() => {
+                                setPerfilSelecionado("ADMIN");
+                                setErro("");
+                            }}
+                        >
+                            <span className="auth-perfil-icone">
+                                <i className="fas fa-desktop" />
+                            </span>
+
+                            <strong>Administrativo</strong>
+                            <small>Médico e Enfermagem</small>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`auth-perfil ${
+                                perfilSelecionado === "SOCORRISTA"
+                                    ? "auth-perfil-ativo"
+                                    : ""
+                            }`}
+                            onClick={() => {
+                                setPerfilSelecionado("SOCORRISTA");
+                                setErro("");
+                            }}
+                        >
+                            <span className="auth-perfil-icone">
+                                <i className="fas fa-ambulance" />
+                            </span>
+
+                            <strong>Socorrista</strong>
+                            <small>Equipe de resgate</small>
+                        </button>
+
+                    </div>
+
                     <div className="auth-campo-grupo">
                         <label htmlFor="email" className="auth-label">
                             Email
@@ -87,19 +156,19 @@ export default function AuthScreen({ aoLogar }: Props) {
                                 autoComplete="current-password"
                                 required
                             />
+
                             <button
                                 type="button"
                                 className="auth-toggle-senha"
-                                onClick={() => setMostrarSenha((prev) => !prev)}
-                                aria-label={
-                                    mostrarSenha ? "Ocultar senha" : "Mostrar senha"
+                                onClick={() =>
+                                    setMostrarSenha((prev) => !prev)
                                 }
-                                aria-pressed={mostrarSenha}
                             >
                                 {mostrarSenha ? "Ocultar" : "Mostrar"}
                             </button>
                         </div>
                     </div>
+
                     {erro && (
                         <div className="auth-erro" role="alert">
                             {erro}
@@ -120,8 +189,10 @@ export default function AuthScreen({ aoLogar }: Props) {
                             "Entrar"
                         )}
                     </button>
+
                 </form>
             </div>
+
             <svg
                 className="auth-onda-fundo"
                 viewBox="0 0 1440 320"

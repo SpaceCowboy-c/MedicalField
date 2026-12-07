@@ -1,40 +1,356 @@
 
+/* Estrutura geral */
 .home-tela {
-    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
     width: 100%;
-    background-color: #FFFFFF;
-    display: flex;
-    flex-direction: column;
+    min-height: 100vh;
+
+    box-sizing: border-box;
+    background-color: #F4F7FB;
+    color: #1F2937;
+    font-family: Arial, Helvetica, sans-serif;
+
+    overflow-x: hidden;
 }
 
+/* Conteúdo principal */
 .home-conteudo {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 40px 32px 100px;
+
+    box-sizing: border-box;
     flex: 1;
+}
+
+/* Cabeçalho */
+.home-cabecalho {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+
+    margin-bottom: 32px;
+}
+
+.home-cabecalho h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    font-weight: 700;
+    color: #1F2937;
+}
+
+.home-cabecalho p {
+    margin: 0;
+    font-size: 15px;
+    color: #6B7280;
+}
+
+/* Indicadores */
+.home-indicadores {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+
+    width: 100%;
+    margin-bottom: 32px;
+}
+
+.home-card {
+    min-width: 0;
+    padding: 24px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 14px;
+
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+.home-card h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #6B7280;
+}
+
+.home-card strong {
+    display: block;
+    font-size: 30px;
+    font-weight: 700;
+    color: #1D63ED;
+}
+
+/* Últimos atendimentos */
+.home-atendimentos {
+    width: 100%;
+    min-width: 0;
+    padding: 24px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 14px;
+
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+    box-sizing: border-box;
+}
+
+.home-atendimentos h2 {
+    margin: 0 0 20px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #1F2937;
+}
+
+/* Tabela */
+.home-tabela-container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.home-tabela {
+    width: 100%;
+    min-width: 650px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.home-tabela th {
+    padding: 14px 16px;
+
+    background-color: #F8FAFC;
+    border-bottom: 1px solid #E5E7EB;
+
+    color: #6B7280;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.home-tabela td {
+    padding: 16px;
+    border-bottom: 1px solid #F1F3F5;
+
+    color: #374151;
+    font-size: 14px;
+}
+
+.home-tabela tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.home-sem-dados {
+    text-align: center;
+    color: #6B7280;
+}
+
+.home-carregando {
+    padding: 20px 0;
+    color: #6B7280;
+    font-size: 14px;
+}
+
+/* Classificações de risco */
+.classificacao {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.classificacao-vermelho {
+    background-color: #FEE2E2;
+    color: #B91C1C;
+}
+
+.classificacao-laranja {
+    background-color: #FFEDD5;
+    color: #C2410C;
+}
+
+.classificacao-amarelo {
+    background-color: #FEF9C3;
+    color: #A16207;
+}
+
+.classificacao-verde {
+    background-color: #DCFCE7;
+    color: #15803D;
+}
+
+.classificacao-azul {
+    background-color: #DBEAFE;
+    color: #1D4ED8;
+}
+
+.classificacao-padrao {
+    background-color: #F3F4F6;
+    color: #4B5563;
+}
+
+/* Mensagem de erro */
+.home-erro {
+    margin-bottom: 20px;
+    padding: 14px 16px;
+
+    background-color: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 10px;
+
+    color: #B91C1C;
+    font-size: 14px;
+}
+
+/* Páginas internas */
+.home-pagina {
+    width: 100%;
+    padding: 28px;
+
+    background-color: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 14px;
+
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+    box-sizing: border-box;
+}
+
+.home-pagina h1 {
+    margin: 0 0 10px;
+    font-size: 26px;
+    color: #1F2937;
+}
+
+.home-pagina > p {
+    color: #6B7280;
+    font-size: 14px;
+}
+
+.home-em-construcao {
+    margin-top: 28px;
+    padding: 18px;
+
+    background-color: #F8FAFC;
+    border: 1px dashed #CBD5E1;
+    border-radius: 10px;
+
+    color: #64748B !important;
+}
+
+/* Informações do perfil */
+.home-perfil {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+
+    max-width: 750px;
+    margin: 28px 0;
+}
+
+.home-perfil-dado {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    padding: 24px;
-    gap: 12px;
+    gap: 8px;
+
+    padding: 18px;
+
+    background-color: #F8FAFC;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
 }
 
-.home-titulo {
-    font-size: 28px;
-    font-weight: bold;
-    text-align: center;
+.home-perfil-dado span {
+    color: #6B7280;
+    font-size: 13px;
 }
 
+.home-perfil-dado strong {
+    color: #1F2937;
+    font-size: 15px;
+}
+
+/* Botão sair */
 .home-botao-sair {
-    padding: 10px 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+
+    padding: 11px 20px;
+
+    background-color: #DC2626;
     border: none;
     border-radius: 8px;
-    background-color: #1E90FF;
+
     color: #FFFFFF;
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
+
     cursor: pointer;
     transition: background-color 0.2s;
 }
 
 .home-botao-sair:hover {
-    background-color: #187bcd;
+    background-color: #B91C1C;
+}
+
+.home-botao-sair:focus-visible {
+    outline: 2px solid #DC2626;
+    outline-offset: 3px;
+}
+
+/* Telas médias */
+@media (max-width: 1000px) {
+    .home-indicadores {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-conteudo {
+        padding: 32px 24px 100px;
+    }
+}
+
+/* Celulares */
+@media (max-width: 600px) {
+    .home-conteudo {
+        padding: 24px 16px 100px;
+    }
+
+    .home-cabecalho h1 {
+        font-size: 23px;
+    }
+
+    .home-cabecalho p {
+        font-size: 13px;
+    }
+
+    .home-indicadores {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .home-card {
+        padding: 20px;
+    }
+
+    .home-atendimentos {
+        padding: 16px;
+    }
+
+    .home-atendimentos h2 {
+        font-size: 18px;
+    }
+
+    .home-pagina {
+        padding: 20px;
+    }
+
+    .home-perfil {
+        grid-template-columns: 1fr;
+    }
 }

@@ -1,145 +1,247 @@
 
-* {
-    box-sizing: border-box;
-}
+/* ==============================
+   PÁGINA DE LOGIN
+============================== */
 
 .auth-page {
-    position: relative;
     min-height: 100vh;
     width: 100%;
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 24px;
-    background: linear-gradient(180deg, #f0f7ff 0%, #ffffff 100%);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
-        Ubuntu, Cantarell, sans-serif;
+    align-items: center;
+    padding: 25px 15px;
+    box-sizing: border-box;
+    background: #f0f7ff;
+    position: relative;
     overflow: hidden;
 }
 
+/* ==============================
+   CARD PRINCIPAL
+============================== */
+
 .auth-card {
-    position: relative;
-    z-index: 1;
     width: 100%;
-    max-width: 500px;
-    background-color: #ffffff;
-    border-radius: 28px;
-    box-shadow: 0 20px 50px rgba(30, 144, 255, 0.14);
+    max-width: 560px;
+    background: #ffffff;
+    border-radius: 30px;
     overflow: hidden;
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 10px 35px rgba(30, 144, 255, 0.12);
+}
+
+/* ==============================
+   CABEÇALHO AZUL
+============================== */
+
+.auth-header-wrapper {
+    height: 220px;
+    position: relative;
+    background: #1E90FF;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
 }
 
 .auth-header {
-    background-color: #1e90ff;
-    padding: 56px 36px 20px;
     text-align: center;
+    padding: 55px 20px 0;
+    position: relative;
+    z-index: 2;
 }
 
 .auth-titulo {
-    margin: 0;
-    font-size: 34px;
-    font-weight: 700;
     color: #ffffff;
-    letter-spacing: -0.5px;
+    font-size: 36px;
+    font-weight: 700;
+    margin: 0 0 15px;
 }
+
+.auth-subtitulo {
+    color: #102f4b;
+    font-size: 16px;
+    margin: 0;
+}
+
+/* Onda do cabeçalho */
+
+.auth-onda-topo {
+    position: absolute;
+    width: 100%;
+    height: 65px;
+    bottom: 0;
+    left: 0;
+}
+
+/* ==============================
+   FORMULÁRIO
+============================== */
 
 .auth-formulario {
+    padding: 30px 48px 40px;
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding: 20px 42px 44px;
 }
 
+/* ==============================
+   SELEÇÃO DE ACESSO
+============================== */
+
+.auth-acesso-titulo {
+    font-size: 15px;
+    font-weight: 600;
+    color: #444444;
+    margin: 0 0 18px;
+}
+
+.auth-perfis {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 25px;
+}
+
+.auth-perfil {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 13px 8px;
+    min-height: 90px;
+    border: 2px solid #dddddd;
+    border-radius: 12px;
+    background: #ffffff;
+    cursor: pointer;
+    color: #444444;
+    transition: 0.2s ease;
+}
+
+.auth-perfil:hover {
+    border-color: #1E90FF;
+}
+
+.auth-perfil-ativo {
+    border-color: #1E90FF;
+    background: #eff7ff;
+    color: #1676ce;
+}
+
+.auth-perfil-icone {
+    font-size: 22px;
+}
+
+.auth-perfil strong {
+    font-size: 14px;
+}
+
+.auth-perfil small {
+    font-size: 11px;
+    color: #777777;
+    text-align: center;
+}
+
+/* ==============================
+   CAMPOS
+============================== */
+
 .auth-campo-grupo {
-    width: 100%;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 16px;
 }
 
 .auth-label {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 16px;
-    color: #1f2937;
+    font-size: 15px;
+    color: #444444;
+    margin-bottom: 9px;
 }
 
 .auth-campo {
     width: 100%;
-    background-color: #f3f4f6;
-    border: 2px solid transparent;
-    border-radius: 30px;
-    padding: 15px 22px;
-    font-size: 16px;
-    color: #1f2937;
+    height: 54px;
+    padding: 0 18px;
+    box-sizing: border-box;
+    border: none;
     outline: none;
-    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+    border-radius: 30px;
+    background: #f2f3f5;
+    color: #333333;
+    font-size: 15px;
+    transition: 0.2s;
 }
 
 .auth-campo:focus {
-    border-color: #1e90ff;
-    background-color: #ffffff;
-    box-shadow: 0 0 0 3px rgba(30, 144, 255, 0.1);
+    box-shadow: 0 0 0 2px rgba(30, 144, 255, 0.35);
 }
 
-/* Campo de senha */
+.auth-campo::placeholder {
+    color: #888888;
+}
+
+/* ==============================
+   CAMPO DE SENHA
+============================== */
+
 .auth-senha-wrapper {
     position: relative;
-    width: 100%;
+    display: flex;
+    align-items: center;
 }
 
 .auth-campo-senha {
-    width: 100%;
     padding-right: 95px;
 }
 
-/* Botão mostrar/ocultar senha */
 .auth-toggle-senha {
     position: absolute;
-    right: 18px;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
+    right: 16px;
     border: none;
-    color: #1e90ff;
-    font-size: 14px;
+    background: transparent;
+    color: #1E90FF;
     font-weight: 600;
+    font-size: 14px;
     cursor: pointer;
-    padding: 6px;
-    transition: color 0.2s;
 }
 
 .auth-toggle-senha:hover {
-    color: #187bcd;
+    color: #006acb;
 }
 
-.auth-toggle-senha:focus-visible {
-    outline: 2px solid #1e90ff;
-    outline-offset: 2px;
-    border-radius: 5px;
+/* ==============================
+   ERROS
+============================== */
+
+.auth-erro {
+    padding: 12px;
+    margin-bottom: 15px;
+    border-radius: 8px;
+    background: #fff0f0;
+    color: #c62828;
+    font-size: 13px;
 }
 
-/* Botão entrar */
+/* ==============================
+   BOTÃO ENTRAR
+============================== */
+
 .auth-botao {
     width: 100%;
-    height: 52px;
-    background-color: #1e90ff;
-    color: #ffffff;
+    height: 55px;
+    margin-top: 8px;
     border: none;
     border-radius: 30px;
-    font-size: 17px;
+    background: #1E90FF;
+    color: #ffffff;
+    font-size: 16px;
     font-weight: 700;
     cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 8px;
-    transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
+    transition: 0.2s;
 }
 
-.auth-botao:hover:not(:disabled) {
-    background-color: #187bcd;
-    box-shadow: 0 8px 20px rgba(30, 144, 255, 0.3);
-}
-
-.auth-botao:active:not(:disabled) {
-    transform: scale(0.99);
+.auth-botao:hover {
+    background: #0879e0;
 }
 
 .auth-botao:disabled {
@@ -147,39 +249,95 @@
     cursor: not-allowed;
 }
 
-/* Animação de carregamento */
+/* ==============================
+   CARREGAMENTO
+============================== */
+
 .auth-spinner {
-    width: 20px;
-    height: 20px;
-    border: 3px solid rgba(255, 255, 255, 0.35);
+    display: inline-block;
+    width: 21px;
+    height: 21px;
+    border: 3px solid rgba(255, 255, 255, 0.4);
     border-top-color: #ffffff;
     border-radius: 50%;
-    animation: auth-spin 0.7s linear infinite;
+    animation: auth-girar 0.8s linear infinite;
 }
 
-@keyframes auth-spin {
+@keyframes auth-girar {
     to {
         transform: rotate(360deg);
     }
 }
 
-/* Ondas decorativas */
+/* ==============================
+   ONDAS DO FUNDO
+============================== */
+
 .auth-onda-fundo {
     position: fixed;
+    width: 100%;
+    height: 90px;
     bottom: 0;
     left: 0;
-    width: 100%;
-    height: 150px;
+    z-index: 1;
     pointer-events: none;
-    z-index: 0;
 }
 
-@media (max-width: 480px) {
+/* ==============================
+   RESPONSIVIDADE
+============================== */
+
+@media (max-width: 600px) {
+
     .auth-page {
-        padding: 16px;
+        padding: 15px;
+    }
+
+    .auth-card {
+        max-width: 440px;
+        border-radius: 22px;
+    }
+
+    .auth-header-wrapper {
+        height: 190px;
+    }
+
+    .auth-header {
+        padding-top: 42px;
+    }
+
+    .auth-titulo {
+        font-size: 30px;
+    }
+
+    .auth-subtitulo {
+        font-size: 13px;
     }
 
     .auth-formulario {
-        padding: 8px 22px 28px;
+        padding: 25px 25px 30px;
+    }
+
+    .auth-perfil {
+        min-height: 85px;
+    }
+}
+
+@media (max-width: 360px) {
+
+    .auth-formulario {
+        padding: 22px 18px 25px;
+    }
+
+    .auth-perfis {
+        gap: 8px;
+    }
+
+    .auth-perfil strong {
+        font-size: 12px;
+    }
+
+    .auth-perfil small {
+        font-size: 10px;
     }
 }

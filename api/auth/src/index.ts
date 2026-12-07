@@ -9,10 +9,10 @@ for (const v of ["JWT_SECRET", "DB_NAME", "DB_USER", "DB_PASSWORD"]) {
     }
 }
 
-import express from "express"; //gerencia as rotas
-import cors from "cors"; // Permite requisições de diferentes origens.
+import express from "express"; 
+import cors from "cors";
 import { authRouter } from "./routes/auth";  
-import { auditoria } from "./middleware/auditoria"; //mildaware que controla os registros de acesso
+import { auditoria } from "./middleware/auditoria"; 
 
 const app = express(); //cria a aplicação
 
@@ -21,11 +21,7 @@ app.use(cors());
 app.use(express.json());
 app.use(auditoria);
 
-app.get("/health", (_req, res) => {
-    res.json({ status: "ok", servico: "auth" });
-});
 
-// Disponibiliza a documentação OpenAPI em formato JSON
 app.get("/api-docs.json", (_req, res) => {
     res.json(openApiDocument);
 });
@@ -33,7 +29,7 @@ app.get("/api-docs.json", (_req, res) => {
 app.use("/auth", authRouter);
 
 app.use((_req, res) => {
-    res.status(404).json({ erro: "Rota não encontrada" }); // Retorna HTTP 404.
+    res.status(404).json({ erro: "Rota não encontrada" }); 
 });
 
 // Middleware responsável por capturar erros ocorridos durante as requisições.

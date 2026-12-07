@@ -10,7 +10,7 @@ export const openApiDocument = {
 
     servers: [
         {
-            url: "http://localhost:8082",
+            url: "http://177.44.248:8082",
             description: "Servidor local de autenticação"
         }
     ],
