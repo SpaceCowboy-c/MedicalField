@@ -1,10 +1,11 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+
 import AuthScreen from "./src/features/auth/auth_screen";
 import HomeScreen from "./src/features/home/home_screen";
 import SocorristaScreen from "./src/features/socorrista/socorrista_screen";
+
 import { Profissional } from "./src/services/auth_service";
-import { useEffect } from "react";
 import { iniciarBanco } from "./src/database";
 
 export default function App() {
@@ -12,20 +13,24 @@ export default function App() {
   const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
-  iniciarBanco().catch((erro) => {
-    console.error("Erro ao inicializar banco local:", erro);
-  });
-}, []);
+    async function prepararBanco() {
+      try {
+        await iniciarBanco();
+        console.log("Banco local iniciado com sucesso.");
+      } catch (erro) {
+        console.error("Erro ao iniciar banco local:", erro);
+      }
+    }
 
+    prepararBanco();
+  }, []);
 
   function sair() {
     setProfissional(null);
     setToken(null);
   }
 
-  // Se estiver autenticado, verifica o perfil.
   if (profissional && token) {
-    // Portal administrativo
     if (profissional.perfil === "ADMIN") {
       return (
         <HomeScreen
@@ -36,7 +41,6 @@ export default function App() {
       );
     }
 
-    // Interface do socorrista
     return (
       <SocorristaScreen
         profissional={profissional}
@@ -46,7 +50,6 @@ export default function App() {
     );
   }
 
-  // Tela de login
   return (
     <AuthScreen
       aoLogar={(p, t) => {

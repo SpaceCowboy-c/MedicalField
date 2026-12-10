@@ -1,5 +1,5 @@
 package com.medicalfield.core.prontuario;
-
+import org.springframework.web.bind.annotation.PutMapping;
 import com.medicalfield.core.pessoa.PessoaRepository;
 import com.medicalfield.core.prontuario.DTO.ProntuarioRequest;
 import com.medicalfield.core.security.Profissional;
@@ -73,5 +73,33 @@ public class ProntuarioController {
                 profissional.id(), atualizadoEm);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(repo.save(novo));
+    }
+
+    @PutMapping("/prontuario/{id}")
+public ResponseEntity<?> atualizar(
+        @PathVariable UUID id,
+        @Valid @RequestBody ProntuarioRequest req) {
+
+    Optional<Prontuario> existente = repo.findById(id);
+
+    if (existente.isEmpty()) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("erro", "Prontuário não encontrado"));
+    }
+
+    Prontuario prontuario = existente.get();
+
+    if (!prontuario.getPessoaId().equals(req.pessoaId())) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("erro", "A pessoa informada não corresponde ao prontuário"));
+    }
+
+    OffsetDateTime atualizadoEm = req.atualizadoEm() != null
+            ? req.atualizadoEm()
+            : OffsetDateTime.now();
+
+    prontuario.atualizarDe(req, atualizadoEm);
+
+    return ResponseEntity.ok(repo.save(prontuario));
     }
 }
