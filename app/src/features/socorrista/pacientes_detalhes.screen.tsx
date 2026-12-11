@@ -238,6 +238,12 @@ export default function PacienteDetalhesScreen({
         }
       }
 
+      listaAtendimentos.sort((a, b) => {
+        const ta = new Date(a.dataHora || 0).getTime();
+        const tb = new Date(b.dataHora || 0).getTime();
+        return tb - ta;
+      });
+
       setProntuario(prontuarioAtual);
       setItensUsoContinuo(parseUsoContinuo(prontuarioAtual?.usoContinuo));
       setAtendimentos(listaAtendimentos);
@@ -315,6 +321,13 @@ export default function PacienteDetalhesScreen({
       setDoseMed("");
       setFrequenciaMed("");
       setModalMedicamento(false);
+    } catch (erro) {
+      Alert.alert(
+        "Erro ao salvar",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o medicamento."
+      );
     } finally {
       setSalvandoMed(false);
     }
@@ -510,7 +523,7 @@ export default function PacienteDetalhesScreen({
           ) : (
             itensUsoContinuo.map((item, idx) => (
               <Text key={`${item.nome}-${idx}`} style={styles.itemListaMed}>
-                • {item.nome}
+                - {item.nome}
                 {item.dose ? ` (${item.dose})` : ""}
                 {item.frequencia ? ` — ${item.frequencia}` : ""}
               </Text>
