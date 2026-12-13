@@ -1,9 +1,8 @@
-
 import { useState, useEffect } from "react";
 
 import AuthScreen from "./src/features/auth/auth_screen";
-import HomeScreen from "./src/features/home/home_screen";
-import SocorristaScreen from "./src/features/socorrista/socorrista_screen";
+import AdminPortal from "./src/components/admin_portal";
+import SocorristaHubScreen from "./src/features/socorrista/socorrista_hub_screen";
 
 import { Profissional } from "./src/services/auth_service";
 import { iniciarBanco } from "./src/database";
@@ -11,6 +10,7 @@ import { iniciarBanco } from "./src/database";
 export default function App() {
   const [profissional, setProfissional] = useState<Profissional | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [sessaoId, setSessaoId] = useState(0);
 
   useEffect(() => {
     async function prepararBanco() {
@@ -31,9 +31,12 @@ export default function App() {
   }
 
   if (profissional && token) {
+    const idProfissional = String(profissional.id ?? sessaoId);
+
     if (profissional.perfil === "ADMIN") {
       return (
-        <HomeScreen
+        <AdminPortal
+          key={`admin-${idProfissional}-${sessaoId}`}
           profissional={profissional}
           token={token}
           aoSair={sair}
@@ -42,10 +45,11 @@ export default function App() {
     }
 
     return (
-      <SocorristaScreen
+      <SocorristaHubScreen
+        key={`socorrista-${idProfissional}-${sessaoId}`}
         profissional={profissional}
         token={token}
-        aoSair={sair}
+        aoVoltar={sair}
       />
     );
   }
@@ -55,6 +59,7 @@ export default function App() {
       aoLogar={(p, t) => {
         setProfissional(p);
         setToken(t);
+        setSessaoId((prev) => prev + 1);
       }}
     />
   );

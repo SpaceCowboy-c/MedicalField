@@ -291,6 +291,72 @@ export async function excluirPessoaLocal(id: string) {
   );
 }
 
+/**
+ * Remove do armazenamento local pessoas já sincronizadas que não existem
+ * mais na lista retornada pela API. Pessoas pendentes (sincronizado = 0)
+ * são preservadas para não perder cadastros feitos offline.
+ */
+export async function removerPessoasSincronizadasAusentes(
+  idsRemotos: string[]
+): Promise<void> {
+  const idsAtivos = new Set(idsRemotos);
+
+  await executarComFallback(
+    async (banco) => {
+      await banco.withTransactionAsync(async () => {
+        const pessoasSincronizadas = await banco.getAllAsync<{ id: string }>(
+          "SELECT id FROM pessoas WHERE sincronizado = 1"
+        );
+
+        for (const pessoa of pessoasSincronizadas) {
+          if (idsAtivos.has(pessoa.id)) continue;
+
+          const prontuarios = await banco.getAllAsync<{ id: string }>(
+            "SELECT id FROM prontuarios WHERE pessoaId = ?",
+            pessoa.id
+          );
+
+          for (const prontuario of prontuarios) {
+            await banco.runAsync(
+              "DELETE FROM atendimentos WHERE prontuarioId = ?",
+              prontuario.id
+            );
+          }
+
+          await banco.runAsync(
+            "DELETE FROM prontuarios WHERE pessoaId = ?",
+            pessoa.id
+          );
+          await banco.runAsync("DELETE FROM pessoas WHERE id = ?", pessoa.id);
+        }
+      });
+    },
+    () => {
+      const idsParaRemover = Array.from(memoriaPessoas.values())
+        .filter((pessoa) => pessoa.sincronizado === 1 && !idsAtivos.has(pessoa.id))
+        .map((pessoa) => pessoa.id);
+
+      for (const pessoaId of idsParaRemover) {
+        const prontuarioIds = Array.from(memoriaProntuarios.values())
+          .filter((prontuario) => prontuario.pessoaId === pessoaId)
+          .map((prontuario) => prontuario.id);
+
+        for (const [atendimentoId, atendimento] of memoriaAtendimentos.entries()) {
+          if (prontuarioIds.includes(atendimento.prontuarioId)) {
+            memoriaAtendimentos.delete(atendimentoId);
+          }
+        }
+
+        for (const prontuarioId of prontuarioIds) {
+          memoriaProntuarios.delete(prontuarioId);
+        }
+
+        memoriaPessoas.delete(pessoaId);
+      }
+    }
+  );
+}
+
 export async function buscarPessoaPorId(
   id: string
 ): Promise<PessoaLocal | null> {
@@ -546,5 +612,129 @@ export async function buscarMedicamentosLocais(): Promise<MedicamentoLocal[]> {
       Array.from(memoriaMedicamentos.values()).sort((a, b) =>
         a.nome.localeCompare(b.nome)
       )
+  );
+}
+
+export async function buscarMedicamentosPendentes(): Promise<MedicamentoLocal[]> {
+  return executarComFallback(
+    async (banco) =>
+      banco.getAllAsync<MedicamentoLocal>(
+        "SELECT * FROM medicamentos_locais WHERE sincronizado = 0 ORDER BY nome ASC"
+      ),
+    () =>
+      Array.from(memoriaMedicamentos.values())
+        .filter((medicamento) => medicamento.sincronizado === 0)
+        .sort((a, b) => a.nome.localeCompare(b.nome))
+  );
+}
+
+export async function confirmarMedicamentoSincronizado(
+  idLocal: number,
+  medicamentoServidor: MedicamentoLocal
+): Promise<void> {
+  const linha: MedicamentoRow = {
+    id: medicamentoServidor.id,
+    nome: medicamentoServidor.nome,
+    miligramagem: medicamentoServidor.miligramagem ?? null,
+    principioAtivo: medicamentoServidor.principioAtivo ?? null,
+    apresentacao: medicamentoServidor.apresentacao ?? null,
+    sincronizado: 1,
+  };
+
+  await executarComFallback(
+    async (banco) => {
+      await banco.withTransactionAsync(async () => {
+        await banco.runAsync(
+          `INSERT OR REPLACE INTO medicamentos_locais (
+            id, nome, miligramagem, principioAtivo, apresentacao, sincronizado
+          ) VALUES (?, ?, ?, ?, ?, 1)`,
+          linha.id,
+          linha.nome,
+          linha.miligramagem ?? null,
+          linha.principioAtivo ?? null,
+          linha.apresentacao ?? null
+        );
+
+        if (idLocal !== linha.id) {
+          await banco.runAsync(
+            "DELETE FROM medicamentos_locais WHERE id = ?",
+            idLocal
+          );
+        }
+      });
+    },
+    () => {
+      if (idLocal !== linha.id) {
+        memoriaMedicamentos.delete(idLocal);
+      }
+
+      memoriaMedicamentos.set(linha.id, linha);
+    }
+  );
+}
+
+export async function limparBancoLocal() {
+  await executarComFallback(
+    async (banco) => {
+      await banco.withTransactionAsync(async () => {
+        await banco.runAsync("DELETE FROM atendimentos");
+        await banco.runAsync("DELETE FROM prontuarios");
+        await banco.runAsync("DELETE FROM pessoas");
+        await banco.runAsync("DELETE FROM medicamentos_locais");
+      });
+    },
+    () => {
+      memoriaAtendimentos.clear();
+      memoriaProntuarios.clear();
+      memoriaPessoas.clear();
+      memoriaMedicamentos.clear();
+    }
+  );
+
+  console.log("Banco local limpo com sucesso!");
+}
+
+export async function atualizarCatalogoMedicamentosLocais(
+  medicamentos: MedicamentoLocal[]
+): Promise<void> {
+  await executarComFallback(
+    async (banco) => {
+      await banco.withTransactionAsync(async () => {
+        await banco.runAsync(
+          "DELETE FROM medicamentos_locais WHERE sincronizado = 1"
+        );
+
+        for (const medicamento of medicamentos) {
+          await banco.runAsync(
+            `INSERT OR REPLACE INTO medicamentos_locais (
+              id,
+              nome,
+              miligramagem,
+              principioAtivo,
+              apresentacao,
+              sincronizado
+            ) VALUES (?, ?, ?, ?, ?, 1)`,
+            medicamento.id,
+            medicamento.nome,
+            medicamento.miligramagem ?? null,
+            medicamento.principioAtivo ?? null,
+            medicamento.apresentacao ?? medicamento.miligramagem ?? null
+          );
+        }
+      });
+    },
+    () => {
+      for (const [id, medicamento] of memoriaMedicamentos.entries()) {
+        if (medicamento.sincronizado === 1) {
+          memoriaMedicamentos.delete(id);
+        }
+      }
+      for (const medicamento of medicamentos) {
+        memoriaMedicamentos.set(medicamento.id, {
+          ...medicamento,
+          sincronizado: 1,
+        });
+      }
+    }
   );
 }

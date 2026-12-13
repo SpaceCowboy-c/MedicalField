@@ -30,9 +30,9 @@ public class SecurityConfig {
                     "/v3/api-docs/**"
                 ).permitAll()
 
-                // Mantém as permissões das rotas existentes
-                .requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa")
-                .hasAnyRole("ADMIN", "SOCORRISTA").requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa").hasRole("ADMIN")
+                // Rotas autenticadas
+                .requestMatchers(HttpMethod.GET, "/prontuario", "/pessoa").hasAnyRole("ADMIN", "SOCORRISTA")
+                .requestMatchers(HttpMethod.DELETE, "/pessoa/**").hasAnyRole("ADMIN", "SOCORRISTA")
                 .requestMatchers(HttpMethod.GET, "/atendimento").hasAnyRole("ADMIN", "SOCORRISTA")
                 .anyRequest().authenticated()
             )

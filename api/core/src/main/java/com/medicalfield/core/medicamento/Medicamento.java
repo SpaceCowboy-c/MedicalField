@@ -9,10 +9,8 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-//O Medicamento.java é a classe Java que representa uma linha da tabela medicamento do banco: 
-// cada atributo é uma coluna, e cada objeto é um medicamento.
 @Entity
-@Table(name = "medicamento") 
+@Table(name = "medicamento")
 public class Medicamento {
 
     @Id
@@ -39,31 +37,52 @@ public class Medicamento {
     @Column(name = "deletado_em")
     private OffsetDateTime deletadoEm;
 
-    public Integer getId() { 
-        return id; 
+    public Medicamento comMetadadosSync(Integer versaoInicial, OffsetDateTime agora) {
+        Medicamento copia = new Medicamento();
+        copia.nome = this.nome;
+        copia.principioAtivo = this.principioAtivo;
+        copia.apresentacao = this.apresentacao;
+        copia.doseMaximaDiaMg = this.doseMaximaDiaMg;
+        copia.contraindicacoes = this.contraindicacoes;
+        copia.versao = (this.versao != null) ? this.versao : versaoInicial;
+        copia.servidorEm = agora;
+        copia.deletadoEm = null;
+        return copia;
     }
-    public String getNome() { 
-        return nome; 
+
+    public Integer getId() {
+        return id;
     }
-    public String getPrincipioAtivo() { 
-        return principioAtivo; 
+
+    public String getNome() {
+        return nome;
     }
-    public String getApresentacao() { 
-        return apresentacao; 
+
+    public String getPrincipioAtivo() {
+        return principioAtivo;
     }
-    public BigDecimal getDoseMaximaDiaMg() { 
-        return doseMaximaDiaMg; 
+
+    public String getApresentacao() {
+        return apresentacao;
     }
-    public String getContraindicacoes() { 
-        return contraindicacoes; 
+
+    public BigDecimal getDoseMaximaDiaMg() {
+        return doseMaximaDiaMg;
     }
-    public OffsetDateTime getServidorEm() { 
-        return servidorEm; 
+
+    public String getContraindicacoes() {
+        return contraindicacoes;
     }
-    public Integer getVersao() { 
-        return versao; 
+
+    public OffsetDateTime getServidorEm() {
+        return servidorEm;
     }
-    public OffsetDateTime getDeletadoEm() { 
-        return deletadoEm; 
+
+    public Integer getVersao() {
+        return versao;
+    }
+
+    public OffsetDateTime getDeletadoEm() {
+        return deletadoEm;
     }
 }

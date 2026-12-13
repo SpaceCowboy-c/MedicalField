@@ -1,330 +1,678 @@
-
-import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
-import PessoasScreen from "../pessoa/Pessoa_screen";
-import { Profissional } from "../../services/auth_service";
-import MedicamentosScreen from "../medicamentos/medicamentos_screen";
-import AtendimentosScreen from "../atendimento/atendimentos_screen";
-import ProntuariosScreen from "../prontuario/prontuarios_screen";
+import { useEffect, useMemo, useState } from "react";
 import {
-    buscarPessoas,
-    buscarAtendimentos,
-    buscarProntuarios,
-    buscarMedicamentos,
-    Atendimento,
-} from "../../services/api_service";
-import Navbar, { Aba } from "../../components/navbar";
-import "./home_screen.css";
+  ActivityIndicator,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+
+import { Profissional } from "../../services/auth_service";
+import {
+  Atendimento,
+  Medicamento,
+  Pessoa,
+  Prontuario,
+  buscarAtendimentos,
+  buscarMedicamentos,
+  buscarPessoas,
+  buscarProntuarios,
+} from "../../services/medicalfield_service";
 
 type Props = {
-    profissional: Profissional;
-    token: string;
-    aoSair: () => void;
+  profissional: Profissional;
+  token: string;
+  aoSair: () => void;
 };
 
-// Define a cor de cada classificação de risco
-function obterClasseClassificacao(classificacao: string | null) {
-    if (!classificacao) return "classificacao-padrao";
-
-    const valor = classificacao
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toUpperCase()
-        .trim();
-
-    if (
-        valor.includes("VERMELHO") ||
-        valor.includes("RED") ||
-        valor.includes("IMEDIATO")
-    ) {
-        return "classificacao-vermelho";
-    }
-
-    if (
-        valor.includes("LARANJA") ||
-        valor.includes("ORANGE") ||
-        valor.includes("MUITO URGENTE")
-    ) {
-        return "classificacao-laranja";
-    }
-
-    if (
-        valor.includes("AMARELO") ||
-        valor.includes("YELLOW") ||
-        valor.includes("URGENTE")
-    ) {
-        return "classificacao-amarelo";
-    }
-
-    if (
-        valor.includes("VERDE") ||
-        valor.includes("GREEN") ||
-        valor.includes("POUCO URGENTE")
-    ) {
-        return "classificacao-verde";
-    }
-
-    if (
-        valor.includes("AZUL") ||
-        valor.includes("BLUE") ||
-        valor.includes("NAO URGENTE")
-    ) {
-        return "classificacao-azul";
-    }
-
-    return "classificacao-padrao";
+function formatarDataHora(iso?: string | null): string {
+  if (!iso) return "Não informado";
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return iso;
+  return data.toLocaleString("pt-PT");
 }
 
-// Formata a data para o padrão brasileiro
-function formatarData(data: string) {
-    if (!data) return "-";
+function obterEstiloClassificacao(classificacao?: string | null) {
+  const normalizada = (classificacao || "").toUpperCase().trim();
 
-    return new Date(data).toLocaleString("pt-BR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+  switch (normalizada) {
+    case "VERMELHO":
+      return {
+        badge: styles.classificacaoVermelho,
+        texto: styles.textoVermelho,
+        rotulo: "VERMELHO",
+      };
+    case "LARANJA":
+      return {
+        badge: styles.classificacaoLaranja,
+        texto: styles.textoLaranja,
+        rotulo: "LARANJA",
+      };
+    case "AMARELO":
+      return {
+        badge: styles.classificacaoAmarelo,
+        texto: styles.textoAmarelo,
+        rotulo: "AMARELO",
+      };
+    case "VERDE":
+      return {
+        badge: styles.classificacaoVerde,
+        texto: styles.textoVerde,
+        rotulo: "VERDE",
+      };
+    case "AZUL":
+      return {
+        badge: styles.classificacaoAzul,
+        texto: styles.textoAzul,
+        rotulo: "AZUL",
+      };
+    default:
+      return {
+        badge: styles.classificacaoPadrao,
+        texto: styles.textoPadrao,
+        rotulo: normalizada || "NÃO INFORMADO",
+      };
+  }
 }
 
-export default function HomeScreen({
-    profissional,
-    token,
-    aoSair,
+export default function HomeAdminScreen({
+  profissional,
+  token,
+  aoSair,
 }: Props) {
-    const [abaAtiva, setAbaAtiva] = useState<Aba>("home");
+  const [pessoas, setPessoas] = useState<Pessoa[]>([]);
+  const [prontuarios, setProntuarios] = useState<Prontuario[]>([]);
+  const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
+  const [medicamentos, setMedicamentos] = useState<Medicamento[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [atualizando, setAtualizando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [atendimentoSelecionado, setAtendimentoSelecionado] =
+    useState<Atendimento | null>(null);
 
-    const [totalPessoas, setTotalPessoas] = useState(0);
-    const [totalAtendimentos, setTotalAtendimentos] = useState(0);
-    const [totalProntuarios, setTotalProntuarios] = useState(0);
-    const [totalMedicamentos, setTotalMedicamentos] = useState(0);
+  async function carregarResumo(silencioso = false) {
+    try {
+      if (!silencioso) {
+        setCarregando(true);
+      } else {
+        setAtualizando(true);
+      }
+      setErro("");
 
-    const [ultimosAtendimentos, setUltimosAtendimentos] = useState<Atendimento[]>([]);
+      const [listaPessoas, listaProntuarios, listaAtendimentos, listaMeds] =
+        await Promise.all([
+          buscarPessoas(token),
+          buscarProntuarios(token),
+          buscarAtendimentos(token),
+          buscarMedicamentos(token),
+        ]);
 
-    const [carregando, setCarregando] = useState(true);
-    const [erro, setErro] = useState("");
+      setPessoas(Array.isArray(listaPessoas) ? listaPessoas : []);
+      setProntuarios(Array.isArray(listaProntuarios) ? listaProntuarios : []);
+      setAtendimentos(
+        Array.isArray(listaAtendimentos) ? listaAtendimentos : []
+      );
+      setMedicamentos(Array.isArray(listaMeds) ? listaMeds : []);
+    } catch (error) {
+      setErro(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível carregar os indicadores do painel."
+      );
+    } finally {
+      setCarregando(false);
+      setAtualizando(false);
+    }
+  }
 
-    // Carrega os indicadores e os últimos atendimentos
-    useEffect(() => {
-        async function carregarDados() {
-            try {
-                setCarregando(true);
-                setErro("");
+  useEffect(() => {
+    carregarResumo(false);
+  }, [token]);
 
-                const [
-                    pessoas,
-                    atendimentos,
-                    prontuarios,
-                    medicamentos,
-                ] = await Promise.all([
-                    buscarPessoas(token),
-                    buscarAtendimentos(token),
-                    buscarProntuarios(token),
-                    buscarMedicamentos(token),
-                ]);
+  const pessoaPorProntuario = useMemo(() => {
+    const mapa = new Map<string, Pessoa>();
+    for (const pr of prontuarios) {
+      const pessoa = pessoas.find((p) => p.id === pr.pessoaId);
+      if (pessoa) {
+        mapa.set(pr.id, pessoa);
+      }
+    }
+    return mapa;
+  }, [prontuarios, pessoas]);
 
-                setTotalPessoas(pessoas.length);
-                setTotalAtendimentos(atendimentos.length);
-                setTotalProntuarios(prontuarios.length);
-                setTotalMedicamentos(medicamentos.length);
+  const ultimosAtendimentos = useMemo(() => {
+    return [...atendimentos]
+      .sort((a, b) => {
+        const ta = new Date(a.dataHora || 0).getTime();
+        const tb = new Date(b.dataHora || 0).getTime();
+        return tb - ta;
+      })
+      .slice(0, 10);
+  }, [atendimentos]);
 
-                setUltimosAtendimentos(atendimentos.slice(0, 5));
-            } catch (error) {
-                console.error("Erro ao carregar dados:", error);
+  const pessoaSelecionada = atendimentoSelecionado
+    ? pessoaPorProntuario.get(atendimentoSelecionado.prontuarioId)
+    : undefined;
 
-                setErro(
-                    error instanceof Error
-                        ? error.message
-                        : "Não foi possível carregar os dados."
+  return (
+    <ScrollView
+      style={styles.homeTela}
+      contentContainerStyle={styles.homeConteudo}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.homeCabecalho}>
+        <View style={styles.cabecalhoTexto}>
+          <Text style={styles.titulo}>Visão geral do sistema</Text>
+          <Text style={styles.subtitulo}>
+            Bem-vindo(a), {profissional.nome || "Administrador"} • Perfil ADMIN
+          </Text>
+        </View>
+
+        <View style={styles.acoesTopo}>
+          <TouchableOpacity
+            style={styles.botaoAtualizar}
+            onPress={() => carregarResumo(true)}
+            disabled={atualizando || carregando}
+          >
+            <Ionicons name="refresh-outline" size={20} color="#1D63ED" />
+            <Text style={styles.textoBotaoAtualizar}>
+              {atualizando ? "A atualizar..." : "Atualizar"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.homeBotaoSair} onPress={aoSair}>
+            <Ionicons name="log-out-outline" size={21} color="#FFFFFF" />
+            <Text style={styles.textoBotaoSair}>Sair</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {erro !== "" && (
+        <View style={styles.homeErro}>
+          <Text style={styles.textoErro}>{erro}</Text>
+        </View>
+      )}
+
+      <View style={styles.homeIndicadores}>
+        <View style={styles.homeCard}>
+          <Text style={styles.cardTitulo}>Pessoas cadastradas</Text>
+          <Text style={styles.cardNumero}>{pessoas.length}</Text>
+        </View>
+
+        <View style={styles.homeCard}>
+          <Text style={styles.cardTitulo}>Prontuários médicos</Text>
+          <Text style={styles.cardNumero}>{prontuarios.length}</Text>
+        </View>
+
+        <View style={styles.homeCard}>
+          <Text style={styles.cardTitulo}>Atendimentos registados</Text>
+          <Text style={styles.cardNumero}>{atendimentos.length}</Text>
+        </View>
+
+        <View style={styles.homeCard}>
+          <Text style={styles.cardTitulo}>Medicamentos de apoio</Text>
+          <Text style={styles.cardNumero}>{medicamentos.length}</Text>
+        </View>
+      </View>
+
+      <View style={styles.homeAtendimentos}>
+        <Text style={styles.subtituloSecao}>Últimos atendimentos</Text>
+
+        {carregando ? (
+          <View style={styles.homeCarregando}>
+            <ActivityIndicator size="large" color="#1E90FF" />
+            <Text style={styles.textoCarregando}>
+              A carregar atendimentos...
+            </Text>
+          </View>
+        ) : ultimosAtendimentos.length === 0 ? (
+          <Text style={styles.homeSemDados}>
+            Nenhum atendimento registado até ao momento.
+          </Text>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator
+            contentContainerStyle={styles.tabelaScroll}
+          >
+            <View style={styles.homeTabela}>
+              <View style={styles.linhaCabecalho}>
+                <Text style={[styles.th, styles.colPaciente]}>Paciente</Text>
+                <Text style={[styles.th, styles.colData]}>Data / Hora</Text>
+                <Text style={[styles.th, styles.colQueixa]}>
+                  Queixa principal
+                </Text>
+                <Text style={[styles.th, styles.colTriagem]}>Classificação</Text>
+                <Text style={[styles.th, styles.colDestino]}>Destino</Text>
+                <Text style={[styles.th, styles.colAcao]}>Detalhes</Text>
+              </View>
+
+              {ultimosAtendimentos.map((at) => {
+                const pessoa = pessoaPorProntuario.get(at.prontuarioId);
+                const badge = obterEstiloClassificacao(at.triagemClassificacao);
+
+                return (
+                  <View key={at.id} style={styles.linhaDado}>
+                    <Text
+                      style={[styles.td, styles.colPaciente, styles.tdNegrito]}
+                      numberOfLines={1}
+                    >
+                      {pessoa?.nome || `Prontuário ${at.prontuarioId}`}
+                    </Text>
+
+                    <Text style={[styles.td, styles.colData]}>
+                      {formatarDataHora(at.dataHora)}
+                    </Text>
+
+                    <Text
+                      style={[styles.td, styles.colQueixa]}
+                      numberOfLines={1}
+                    >
+                      {at.queixaPrincipal || "Não informada"}
+                    </Text>
+
+                    <View style={[styles.tdCentro, styles.colTriagem]}>
+                      <View style={[styles.classificacao, badge.badge]}>
+                        <Text style={[styles.textoClassificacao, badge.texto]}>
+                          {badge.rotulo}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text
+                      style={[styles.td, styles.colDestino]}
+                      numberOfLines={1}
+                    >
+                      {at.destino || "Não informado"}
+                    </Text>
+
+                    <View style={[styles.tdCentro, styles.colAcao]}>
+                      <TouchableOpacity
+                        style={styles.botaoVer}
+                        onPress={() => setAtendimentoSelecionado(at)}
+                      >
+                        <Text style={styles.textoBotaoVer}>Ver</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 );
-            } finally {
-                setCarregando(false);
-            }
-        }
+              })}
+            </View>
+          </ScrollView>
+        )}
+      </View>
 
-        carregarDados();
-    }, [token]);
+      <Modal
+        visible={atendimentoSelecionado !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAtendimentoSelecionado(null)}
+      >
+        <View style={styles.modalFundo}>
+          <View style={styles.modal}>
+            <View style={styles.modalCabecalho}>
+              <View style={styles.modalCabecalhoTexto}>
+                <Text style={styles.modalTitulo}>Detalhes do atendimento</Text>
+                <Text style={styles.modalSubtitulo}>
+                  {pessoaSelecionada?.nome ||
+                    `Prontuário ${atendimentoSelecionado?.prontuarioId ?? ""}`}
+                </Text>
+              </View>
 
-    return (
-        <div className="home-tela">
-            <Navbar
-                abaAtiva={abaAtiva}
-                aoMudarAba={setAbaAtiva}
-            />
+              <TouchableOpacity
+                style={styles.modalFecharIcone}
+                onPress={() => setAtendimentoSelecionado(null)}
+              >
+                <Ionicons name="close" size={28} color="#374151" />
+              </TouchableOpacity>
+            </View>
 
-            <main className="home-conteudo">
+            {atendimentoSelecionado && (
+              <ScrollView style={styles.modalScroll}>
+                <LinhaInfo
+                  rotulo="Data e hora"
+                  valor={formatarDataHora(atendimentoSelecionado.dataHora)}
+                />
+                <LinhaInfo
+                  rotulo="Local"
+                  valor={atendimentoSelecionado.localDescricao}
+                />
+                <LinhaInfo
+                  rotulo="Queixa principal"
+                  valor={atendimentoSelecionado.queixaPrincipal}
+                />
+                <LinhaInfo
+                  rotulo="Protocolo / Classificação"
+                  valor={`${atendimentoSelecionado.triagemProtocolo || "-"} / ${
+                    atendimentoSelecionado.triagemClassificacao || "-"
+                  }`}
+                />
+                <LinhaInfo
+                  rotulo="Pressão arterial"
+                  valor={
+                    atendimentoSelecionado.pressaoSistolica ||
+                    atendimentoSelecionado.pressaoDiastolica
+                      ? `${atendimentoSelecionado.pressaoSistolica ?? "-"}/${
+                          atendimentoSelecionado.pressaoDiastolica ?? "-"
+                        } mmHg`
+                      : "Não informado"
+                  }
+                />
+                <LinhaInfo
+                  rotulo="FC / FR / SpO2 / Temp"
+                  valor={`FC: ${atendimentoSelecionado.freqCardiaca ?? "-"} • FR: ${
+                    atendimentoSelecionado.freqRespiratoria ?? "-"
+                  } • SpO2: ${atendimentoSelecionado.saturacaoO2 ?? "-"}% • Temp: ${
+                    atendimentoSelecionado.temperatura ?? "-"
+                  } °C`}
+                />
+                <LinhaInfo
+                  rotulo="Procedimentos"
+                  valor={atendimentoSelecionado.procedimentos}
+                />
+                <LinhaInfo
+                  rotulo="Destino"
+                  valor={atendimentoSelecionado.destino}
+                />
+              </ScrollView>
+            )}
 
-                {/* INÍCIO */}
-                {abaAtiva === "home" && (
-                    <>
-                        <div className="home-cabecalho">
-                            <div>
-                                <h1>Portal Administrativo</h1>
-
-                                <p>
-                                    Bem-vindo(a), {profissional.nome}.
-                                    {" "}Acompanhe as informações do sistema.
-                                </p>
-                            </div>
-                        </div>
-
-                        {erro && (
-                            <div className="home-erro">
-                                {erro}
-                            </div>
-                        )}
-
-                        <section className="home-indicadores">
-                            <div className="home-card">
-                                <h3>Pessoas cadastradas</h3>
-                                <strong>
-                                    {carregando ? "..." : totalPessoas}
-                                </strong>
-                            </div>
-
-                            <div className="home-card">
-                                <h3>Atendimentos</h3>
-                                <strong>
-                                    {carregando ? "..." : totalAtendimentos}
-                                </strong>
-                            </div>
-
-                            <div className="home-card">
-                                <h3>Prontuários</h3>
-                                <strong>
-                                    {carregando ? "..." : totalProntuarios}
-                                </strong>
-                            </div>
-
-                            <div className="home-card">
-                                <h3>Medicamentos</h3>
-                                <strong>
-                                    {carregando ? "..." : totalMedicamentos}
-                                </strong>
-                            </div>
-                        </section>
-
-                        <section className="home-atendimentos">
-                            <h2>Últimos atendimentos</h2>
-
-                            {carregando ? (
-                                <p className="home-carregando">
-                                    Carregando atendimentos...
-                                </p>
-                            ) : (
-                                <div className="home-tabela-container">
-                                    <table className="home-tabela">
-                                        <thead>
-                                            <tr>
-                                                <th>Data e hora</th>
-                                                <th>Local</th>
-                                                <th>Queixa principal</th>
-                                                <th>Classificação</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody>
-                                            {ultimosAtendimentos.length > 0 ? (
-                                                ultimosAtendimentos.map((atendimento) => (
-                                                    <tr key={atendimento.id}>
-                                                        <td>
-                                                            {formatarData(atendimento.dataHora)}
-                                                        </td>
-
-                                                        <td>
-                                                            {atendimento.localDescricao || "Não informado"}
-                                                        </td>
-
-                                                        <td>
-                                                            {atendimento.queixaPrincipal || "Não informado"}
-                                                        </td>
-
-                                                        <td>
-                                                            <span
-                                                                className={`classificacao ${obterClasseClassificacao(atendimento.triagemClassificacao)}`}
-                                                            >
-                                                                {atendimento.triagemClassificacao || "Não informado"}
-                                                            </span>
-                                                        </td>
-                                                    </tr>
-                                                ))
-                                            ) : (
-                                                <tr>
-                                                    <td colSpan={4} className="home-sem-dados">
-                                                        Nenhum atendimento encontrado.
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </section>
-                    </>
-                )}
-
-                {/* PESSOAS */}
-                {abaAtiva === "pessoas" && (
-                    <section className="home-pagina">
-                        <h1>Pessoas</h1>
-                        <p>
-                            Consulte as pessoas cadastradas no MedicalField.
-                        </p>
-                        <p className="home-em-construcao">
-                            A listagem de pessoas será implementada nesta etapa.
-                        </p>
-                    </section>
-                )}
-
-               {abaAtiva === "atendimentos" && (
-                <AtendimentosScreen token={token} />
-)}
-
-                {abaAtiva === "pessoas" && (
-                    <PessoasScreen token={token} />
-)}
-
-                {abaAtiva === "prontuarios" && (
-                    <ProntuariosScreen token={token} />
-)}
-
-               {abaAtiva === "medicamentos" && (
-                     <MedicamentosScreen token={token} />
-)}
-
-                {abaAtiva === "perfil" && (
-                    <section className="home-pagina">
-                        <h1>Meu perfil</h1>
-
-                        <div className="home-perfil">
-                            <div className="home-perfil-dado">
-                                <span>Nome</span>
-                                <strong>{profissional.nome}</strong>
-                            </div>
-
-                            <div className="home-perfil-dado">
-                                <span>Registro</span>
-                                <strong>{profissional.registro}</strong>
-                            </div>
-
-                            <div className="home-perfil-dado">
-                                <span>Perfil de acesso</span>
-                                <strong>{profissional.perfil}</strong>
-                            </div>
-                        </div>
-
-                        <button
-                            className="home-botao-sair"
-                            type="button"
-                            onClick={aoSair}
-                        >
-                            <Ionicons name="log-out-outline" size={18} />
-                            Sair do sistema
-                        </button>
-                    </section>
-                )}
-            </main>
-        </div>
-    );
+            <TouchableOpacity
+              style={styles.botaoFechar}
+              onPress={() => setAtendimentoSelecionado(null)}
+            >
+              <Text style={styles.textoBotaoFechar}>Fechar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
 }
+
+function LinhaInfo({
+  rotulo,
+  valor,
+}: {
+  rotulo: string;
+  valor: string | number | null | undefined;
+}) {
+  return (
+    <View style={styles.linhaInfo}>
+      <Text style={styles.rotuloInfo}>{rotulo}</Text>
+      <Text style={styles.valorInfo}>
+        {valor !== null && valor !== undefined && String(valor).trim() !== ""
+          ? String(valor)
+          : "Não informado"}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  homeTela: { flex: 1, backgroundColor: "#F4F7FB" },
+  homeConteudo: {
+    maxWidth: 1400,
+    width: "100%",
+    alignSelf: "center",
+    paddingVertical: 40,
+    paddingHorizontal: 32,
+    paddingBottom: 90,
+  },
+  homeCabecalho: {
+    alignItems: "center",
+    gap: 20,
+    marginBottom: 34,
+  },
+  cabecalhoTexto: { alignItems: "center" },
+  titulo: {
+    fontSize: 36,
+    fontWeight: "800",
+    color: "#111827",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  subtitulo: { fontSize: 18, color: "#4B5563", textAlign: "center" },
+  acoesTopo: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 14,
+  },
+  botaoAtualizar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1.5,
+    borderColor: "#93C5FD",
+    paddingVertical: 13,
+    paddingHorizontal: 22,
+    borderRadius: 10,
+  },
+  textoBotaoAtualizar: { color: "#1D63ED", fontSize: 16, fontWeight: "700" },
+  homeBotaoSair: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#DC2626",
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+  },
+  textoBotaoSair: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  homeErro: {
+    marginBottom: 22,
+    padding: 18,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 12,
+  },
+  textoErro: {
+    color: "#B91C1C",
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  homeIndicadores: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 22,
+    marginBottom: 36,
+  },
+  homeCard: {
+    flex: 1,
+    minWidth: 240,
+    paddingVertical: 30,
+    paddingHorizontal: 24,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  cardTitulo: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#4B5563",
+    marginBottom: 14,
+    textAlign: "center",
+  },
+  cardNumero: {
+    fontSize: 48,
+    fontWeight: "800",
+    color: "#1D63ED",
+    textAlign: "center",
+  },
+  homeAtendimentos: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 16,
+    padding: 28,
+  },
+  subtituloSecao: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: "#111827",
+    marginBottom: 22,
+    textAlign: "center",
+  },
+  homeCarregando: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingVertical: 22,
+  },
+  textoCarregando: { color: "#4B5563", fontSize: 16 },
+  homeSemDados: {
+    textAlign: "center",
+    color: "#4B5563",
+    fontSize: 17,
+    paddingVertical: 24,
+  },
+  tabelaScroll: { flexGrow: 1 },
+  homeTabela: { flex: 1, minWidth: 1020 },
+  linhaCabecalho: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#EEF2F7",
+    borderBottomWidth: 1,
+    borderBottomColor: "#D1D5DB",
+    paddingVertical: 16,
+  },
+  linhaDado: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "#EDF0F3",
+    paddingVertical: 18,
+  },
+  th: {
+    color: "#374151",
+    fontSize: 14,
+    fontWeight: "800",
+    paddingHorizontal: 12,
+    textAlign: "center",
+    textTransform: "uppercase",
+  },
+  td: {
+    color: "#1F2937",
+    fontSize: 16,
+    paddingHorizontal: 12,
+    textAlign: "center",
+  },
+  tdNegrito: { fontWeight: "700", color: "#111827" },
+  tdCentro: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  colPaciente: { flex: 1, minWidth: 200 },
+  colData: { flex: 1, minWidth: 190 },
+  colQueixa: { flex: 1, minWidth: 210 },
+  colTriagem: { flex: 1, minWidth: 150 },
+  colDestino: { flex: 1, minWidth: 150 },
+  colAcao: { flex: 1, minWidth: 120 },
+  classificacao: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+  },
+  textoClassificacao: { fontSize: 13, fontWeight: "800" },
+  classificacaoVermelho: { backgroundColor: "#FEE2E2" },
+  textoVermelho: { color: "#B91C1C" },
+  classificacaoLaranja: { backgroundColor: "#FFEDD5" },
+  textoLaranja: { color: "#C2410C" },
+  classificacaoAmarelo: { backgroundColor: "#FEF9C3" },
+  textoAmarelo: { color: "#A16207" },
+  classificacaoVerde: { backgroundColor: "#DCFCE7" },
+  textoVerde: { color: "#15803D" },
+  classificacaoAzul: { backgroundColor: "#DBEAFE" },
+  textoAzul: { color: "#1D4ED8" },
+  classificacaoPadrao: { backgroundColor: "#F3F4F6" },
+  textoPadrao: { color: "#4B5563" },
+  botaoVer: {
+    backgroundColor: "#1D63ED",
+    paddingVertical: 9,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  textoBotaoVer: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  modalFundo: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modal: {
+    width: "100%",
+    maxWidth: 620,
+    maxHeight: "88%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 28,
+  },
+  modalCabecalho: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 22,
+    gap: 12,
+  },
+  modalCabecalhoTexto: { flex: 1, alignItems: "center" },
+  modalFecharIcone: { padding: 4 },
+  modalTitulo: {
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#111827",
+    textAlign: "center",
+  },
+  modalSubtitulo: {
+    fontSize: 16,
+    color: "#4B5563",
+    marginTop: 6,
+    textAlign: "center",
+  },
+  modalScroll: { maxHeight: 440 },
+  linhaInfo: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#EDF0F3",
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  rotuloInfo: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#6B7280",
+    marginBottom: 5,
+    textAlign: "center",
+    textTransform: "uppercase",
+  },
+  valorInfo: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#111827",
+    textAlign: "center",
+  },
+  botaoFechar: {
+    backgroundColor: "#1E90FF",
+    borderRadius: 10,
+    paddingVertical: 15,
+    alignItems: "center",
+    marginTop: 22,
+  },
+  textoBotaoFechar: { color: "#FFFFFF", fontSize: 17, fontWeight: "700" },
+});

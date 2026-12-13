@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -68,7 +67,7 @@ export default function MedicamentosScreen({ token }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.cabecalho}>
-        <View>
+        <View style={styles.cabecalhoTexto}>
           <Text style={styles.titulo}>Medicamentos</Text>
           <Text style={styles.subtitulo}>
             Consulte os medicamentos cadastrados no sistema
@@ -86,7 +85,7 @@ export default function MedicamentosScreen({ token }: Props) {
       <TextInput
         style={styles.busca}
         placeholder="Buscar por nome, princípio ativo ou apresentação..."
-        placeholderTextColor="#999"
+        placeholderTextColor="#6B7280"
         value={busca}
         onChangeText={setBusca}
       />
@@ -109,65 +108,74 @@ export default function MedicamentosScreen({ token }: Props) {
           </TouchableOpacity>
         </View>
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator>
-          <View>
-            <View style={styles.linhaCabecalho}>
-              <Text style={[styles.coluna, styles.colunaNome]}>
-                Medicamento
-              </Text>
-              <Text style={[styles.coluna, styles.colunaPrincipio]}>
-                Princípio ativo
-              </Text>
-              <Text style={[styles.coluna, styles.colunaApresentacao]}>
-                Apresentação
-              </Text>
-              <Text style={[styles.coluna, styles.colunaDose]}>
-                Dose máxima/dia
-              </Text>
-              <Text style={[styles.coluna, styles.colunaAcao]}>
-                Ação
-              </Text>
-            </View>
-
-            {medicamentosFiltrados.map((medicamento) => (
-              <View key={medicamento.id} style={styles.linha}>
-                <Text style={[styles.celula, styles.colunaNome]}>
-                  {medicamento.nome}
+        <View style={styles.tabelaContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator
+            contentContainerStyle={styles.tabelaScroll}
+          >
+            <View style={styles.tabelaInterna}>
+              <View style={styles.linhaCabecalho}>
+                <Text style={[styles.coluna, styles.colunaNome]}>
+                  Medicamento
                 </Text>
-
-                <Text style={[styles.celula, styles.colunaPrincipio]}>
-                  {medicamento.principioAtivo || "Não informado"}
+                <Text style={[styles.coluna, styles.colunaPrincipio]}>
+                  Princípio ativo
                 </Text>
-
-                <Text style={[styles.celula, styles.colunaApresentacao]}>
-                  {medicamento.apresentacao || "Não informada"}
+                <Text style={[styles.coluna, styles.colunaApresentacao]}>
+                  Apresentação
                 </Text>
-
-                <Text style={[styles.celula, styles.colunaDose]}>
-                  {medicamento.doseMaximaDiaMg != null
-                    ? `${medicamento.doseMaximaDiaMg} mg`
-                    : "Não informada"}
+                <Text style={[styles.coluna, styles.colunaDose]}>
+                  Dose máxima/dia
                 </Text>
-
-                <View style={[styles.colunaAcao, styles.acao]}>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setMedicamentoSelecionado(medicamento)
-                    }
-                  >
-                    <Text style={styles.link}>Visualizar</Text>
-                  </TouchableOpacity>
-                </View>
+                <Text style={[styles.coluna, styles.colunaAcao]}>
+                  Ação
+                </Text>
               </View>
-            ))}
 
-            {medicamentosFiltrados.length === 0 && (
-              <Text style={styles.vazio}>
-                Nenhum medicamento encontrado.
-              </Text>
-            )}
-          </View>
-        </ScrollView>
+              {medicamentosFiltrados.map((medicamento) => (
+                <View key={medicamento.id} style={styles.linha}>
+                  <Text
+                    style={[styles.celula, styles.colunaNome, styles.negrito]}
+                  >
+                    {medicamento.nome}
+                  </Text>
+
+                  <Text style={[styles.celula, styles.colunaPrincipio]}>
+                    {medicamento.principioAtivo || "Não informado"}
+                  </Text>
+
+                  <Text style={[styles.celula, styles.colunaApresentacao]}>
+                    {medicamento.apresentacao || "Não informada"}
+                  </Text>
+
+                  <Text style={[styles.celula, styles.colunaDose]}>
+                    {medicamento.doseMaximaDiaMg != null
+                      ? `${medicamento.doseMaximaDiaMg} mg`
+                      : "Não informada"}
+                  </Text>
+
+                  <View style={[styles.colunaAcao, styles.acao]}>
+                    <TouchableOpacity
+                      style={styles.botaoVisualizar}
+                      onPress={() =>
+                        setMedicamentoSelecionado(medicamento)
+                      }
+                    >
+                      <Text style={styles.link}>Visualizar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+
+              {medicamentosFiltrados.length === 0 && (
+                <Text style={styles.vazio}>
+                  Nenhum medicamento encontrado.
+                </Text>
+              )}
+            </View>
+          </ScrollView>
+        </View>
       )}
 
       <Modal
@@ -250,132 +258,176 @@ export default function MedicamentosScreen({ token }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 28,
+    padding: 32,
     backgroundColor: "#F7F8FA",
   },
   cabecalho: {
-    flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 25,
-    gap: 15,
+    marginBottom: 28,
+    gap: 16,
+  },
+  cabecalhoTexto: {
+    alignItems: "center",
   },
   titulo: {
-    fontSize: 26,
-    fontWeight: "700",
-    color: "#222",
+    fontSize: 34,
+    fontWeight: "800",
+    color: "#111827",
+    textAlign: "center",
   },
   subtitulo: {
-    fontSize: 14,
-    color: "#777",
-    marginTop: 6,
+    fontSize: 17,
+    color: "#4B5563",
+    marginTop: 8,
+    textAlign: "center",
   },
   contador: {
-    backgroundColor: "#FFF1E5",
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
+    backgroundColor: "#FFE8D1",
+    paddingVertical: 12,
+    paddingHorizontal: 26,
+    borderRadius: 12,
     alignItems: "center",
   },
   contadorNumero: {
-    color: "#E27B1D",
-    fontSize: 20,
-    fontWeight: "700",
+    color: "#C2610C",
+    fontSize: 26,
+    fontWeight: "800",
   },
   contadorTexto: {
-    color: "#8B572A",
-    fontSize: 12,
+    color: "#8B4A12",
+    fontSize: 14,
+    fontWeight: "700",
   },
   busca: {
     backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#E5E5E5",
-    borderRadius: 9,
-    padding: 13,
-    marginBottom: 22,
-    fontSize: 14,
-    color: "#333",
+    borderWidth: 1.5,
+    borderColor: "#D1D5DB",
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    marginBottom: 26,
+    fontSize: 17,
+    color: "#111827",
   },
   estado: {
     flex: 1,
+    minHeight: 240,
     justifyContent: "center",
     alignItems: "center",
-    gap: 12,
+    gap: 14,
   },
   estadoTexto: {
-    color: "#777",
-    fontSize: 14,
+    color: "#4B5563",
+    fontSize: 17,
+    textAlign: "center",
   },
   erro: {
     color: "#C0392B",
     textAlign: "center",
+    fontSize: 17,
+    fontWeight: "600",
   },
   botao: {
     backgroundColor: "#E27B1D",
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 10,
   },
   botaoTexto: {
     color: "#FFF",
-    fontWeight: "600",
+    fontWeight: "700",
+    fontSize: 16,
+  },
+  tabelaContainer: {
+    backgroundColor: "#FFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    overflow: "hidden",
+  },
+  tabelaScroll: {
+    flexGrow: 1,
+  },
+  tabelaInterna: {
+    flex: 1,
+    minWidth: 890,
   },
   linhaCabecalho: {
     flexDirection: "row",
-    backgroundColor: "#F0F1F3",
-    borderRadius: 8,
-    paddingVertical: 15,
+    alignItems: "center",
+    backgroundColor: "#F1ECE6",
+    paddingVertical: 18,
     paddingHorizontal: 12,
   },
   coluna: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#555",
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#374151",
+    textAlign: "center",
+    textTransform: "uppercase",
   },
   linha: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#EEE",
-    paddingVertical: 17,
+    borderTopWidth: 1,
+    borderTopColor: "#EEE",
+    paddingVertical: 20,
     paddingHorizontal: 12,
   },
   celula: {
-    fontSize: 13,
-    color: "#444",
+    fontSize: 16,
+    color: "#1F2937",
+    textAlign: "center",
+  },
+  negrito: {
+    fontWeight: "700",
+    color: "#111827",
   },
   colunaNome: {
-    width: 190,
+    flex: 1,
+    minWidth: 200,
   },
   colunaPrincipio: {
-    width: 190,
+    flex: 1,
+    minWidth: 200,
   },
   colunaApresentacao: {
-    width: 170,
+    flex: 1,
+    minWidth: 190,
   },
   colunaDose: {
-    width: 145,
+    flex: 1,
+    minWidth: 160,
   },
   colunaAcao: {
-    width: 100,
+    flex: 1,
+    minWidth: 140,
   },
   acao: {
-    alignItems: "flex-start",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  botaoVisualizar: {
+    backgroundColor: "#E27B1D",
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
   },
   link: {
-    color: "#E27B1D",
-    fontWeight: "600",
-    fontSize: 13,
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 15,
   },
   vazio: {
-    padding: 25,
-    color: "#888",
+    padding: 30,
+    color: "#4B5563",
     textAlign: "center",
+    fontSize: 17,
   },
   modalFundo: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -383,38 +435,48 @@ const styles = StyleSheet.create({
   modal: {
     backgroundColor: "#FFF",
     width: "100%",
-    maxWidth: 550,
-    maxHeight: "85%",
-    borderRadius: 14,
-    padding: 24,
+    maxWidth: 620,
+    maxHeight: "88%",
+    borderRadius: 16,
+    padding: 28,
   },
   modalCabecalho: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 22,
+    marginBottom: 24,
   },
   modalTitulo: {
-    fontSize: 19,
-    fontWeight: "700",
-    color: "#222",
+    flex: 1,
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#111827",
+    textAlign: "center",
   },
   fechar: {
-    fontSize: 20,
-    color: "#777",
-    padding: 5,
+    fontSize: 26,
+    color: "#374151",
+    padding: 6,
   },
   detalhe: {
-    marginBottom: 17,
+    marginBottom: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: "#EEE",
+    paddingBottom: 14,
+    alignItems: "center",
   },
   detalheLabel: {
-    color: "#888",
-    fontSize: 12,
-    marginBottom: 5,
+    color: "#6B7280",
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 6,
+    textAlign: "center",
+    textTransform: "uppercase",
   },
   detalheValor: {
-    color: "#333",
-    fontSize: 15,
-    fontWeight: "500",
+    color: "#111827",
+    fontSize: 18,
+    fontWeight: "600",
+    textAlign: "center",
   },
 });

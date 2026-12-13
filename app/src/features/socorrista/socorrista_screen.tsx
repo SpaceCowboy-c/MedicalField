@@ -31,12 +31,13 @@ import {
   salvarAtendimentoLocal,
   salvarMedicamentoLocal,
   buscarMedicamentosLocais,
+  atualizarCatalogoMedicamentosLocais,
 } from "../../database";
 
 type Props = {
   profissional: Profissional;
   token: string;
-  paciente: PessoaLocal;
+  paciente?: PessoaLocal | null;
   modoOffline?: boolean;
   aoVoltar: () => void;
 };
@@ -69,6 +70,84 @@ const TIPOS_SANGUINEOS_VALIDOS = [
   "O+",
   "O-",
 ];
+
+const PROTOCOLOS_TRIAGEM = ["MANCHESTER", "START"] as const;
+
+const CORES_TRIAGEM: Array<{
+  cor: "VERMELHO" | "LARANJA" | "AMARELO" | "VERDE" | "AZUL" | "PRETO";
+  label: string;
+  bg: string;
+  borda: string;
+  texto: string;
+}> = [
+  {
+    cor: "VERMELHO",
+    label: "Vermelho",
+    bg: "#FEE2E2",
+    borda: "#DC2626",
+    texto: "#991B1B",
+  },
+  {
+    cor: "LARANJA",
+    label: "Laranja",
+    bg: "#FFEDD5",
+    borda: "#EA580C",
+    texto: "#9A3412",
+  },
+  {
+    cor: "AMARELO",
+    label: "Amarelo",
+    bg: "#FEF9C3",
+    borda: "#CA8A04",
+    texto: "#854D0E",
+  },
+  {
+    cor: "VERDE",
+    label: "Verde",
+    bg: "#DCFCE7",
+    borda: "#16A34A",
+    texto: "#166534",
+  },
+  {
+    cor: "AZUL",
+    label: "Azul",
+    bg: "#DBEAFE",
+    borda: "#2563EB",
+    texto: "#1E40AF",
+  },
+  {
+    cor: "PRETO",
+    label: "Preto",
+    bg: "#E5E7EB",
+    borda: "#374151",
+    texto: "#111827",
+  },
+];
+
+const CLASSIFICACOES_VALIDAS = CORES_TRIAGEM.map((c) => c.cor);
+
+function normalizarProtocolo(valor?: string | null): string | null {
+  if (!valor) return null;
+  const limpo = valor.trim().toUpperCase();
+  return PROTOCOLOS_TRIAGEM.includes(limpo as any) ? limpo : null;
+}
+
+function normalizarClassificacao(valor?: string | null): string | null {
+  if (!valor) return null;
+  const limpo = valor.trim().toUpperCase();
+  return CLASSIFICACOES_VALIDAS.includes(limpo as any) ? limpo : null;
+}
+
+function gerarIdSeguro(): string {
+  if (typeof Crypto.randomUUID === "function") {
+    return Crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 function normalizarTipoSanguineo(valor?: string | null): string | null {
   if (!valor) return null;
@@ -151,10 +230,11 @@ export default function AtendimentoScreen({
   const [salvando, setSalvando] = useState(false);
   const [avisoModal, setAvisoModal] = useState<AvisoModal>(null);
 
-  const [prontuario, setProntuario] =
-    useState<ProntuarioLocal | null>(null);
+  const [prontuario, setProntuario] = useState<ProntuarioLocal | null>(null);
 
   const [tipoSanguineo, setTipoSanguineo] = useState("");
+  const [dropdownSangueAberto, setDropdownSangueAberto] = useState(false);
+
   const [alergias, setAlergias] = useState("");
   const [condicoesCronicas, setCondicoesCronicas] = useState("");
   const [usoContinuo, setUsoContinuo] = useState("");
@@ -174,23 +254,27 @@ export default function AtendimentoScreen({
   const [glasgowVerbal, setGlasgowVerbal] = useState("");
   const [glasgowMotora, setGlasgowMotora] = useState("");
 
-  const [triagemProtocolo, setTriagemProtocolo] = useState("MANCHESTER");
-  const [triagemClassificacao, setTriagemClassificacao] = useState("");
+  const [triagemProtocolo, setTriagemProtocolo] = useState<string>("MANCHESTER");
+  const [triagemClassificacao, setTriagemClassificacao] = useState<string>("");
 
-  const [catalogoMedicamentos, setCatalogoMedicamentos] = useState<Medicamento[]>([]);
+  const [catalogoMedicamentos, setCatalogoMedicamentos] = useState<
+    Medicamento[]
+  >([]);
   const [carregandoMedicamentos, setCarregandoMedicamentos] = useState(false);
   const [dropdownAberto, setDropdownAberto] = useState(false);
   const [buscaMedicamento, setBuscaMedicamento] = useState("");
-  const [medicamentoAtivo, setMedicamentoAtivo] = useState<Medicamento | null>(null);
+  const [medicamentoAtivo, setMedicamentoAtivo] = useState<Medicamento | null>(
+    null
+  );
   const [doseAdmin, setDoseAdmin] = useState("");
-  const [unidadeAdmin, setUnidadeAdmin] =
-    useState<"mg" | "mcg" | "g" | "mL" | "UI">("mg");
+  const [unidadeAdmin, setUnidadeAdmin] = useState<
+    "mg" | "mcg" | "g" | "mL" | "UI"
+  >("mg");
   const [viaAdmin, setViaAdmin] = useState("");
   const [medicamentosSelecionados, setMedicamentosSelecionados] = useState<
     MedicamentoAdministradoItem[]
   >([]);
 
-  // Cadastro rápido de medicamento não encontrado (padrão)
   const [modalNovoMedAberto, setModalNovoMedAberto] = useState(false);
   const [novoMedNome, setNovoMedNome] = useState("");
   const [novoMedMiligramagem, setNovoMedMiligramagem] = useState("");
@@ -212,8 +296,35 @@ export default function AtendimentoScreen({
   async function carregarCatalogoMedicamentos() {
     try {
       setCarregandoMedicamentos(true);
-      const locais = await buscarMedicamentosLocais();
-      let combinados: Medicamento[] = locais.map((m) => ({
+
+      let locais = await buscarMedicamentosLocais();
+
+      if (token && !modoOffline) {
+        try {
+          const dados = await buscarMedicamentos(token);
+
+          if (Array.isArray(dados)) {
+            const medicamentosApi = dados.map((item) => ({
+              id: item.id,
+              nome: item.nome,
+              principioAtivo: item.principioAtivo ?? null,
+              apresentacao: item.apresentacao ?? null,
+              miligramagem: item.apresentacao ?? null,
+              sincronizado: 1,
+            }));
+
+            await atualizarCatalogoMedicamentosLocais(medicamentosApi);
+            locais = await buscarMedicamentosLocais();
+          }
+        } catch (erroApi) {
+          console.warn(
+            "Não foi possível atualizar medicamentos pela API. Utilizando catálogo local:",
+            erroApi
+          );
+        }
+      }
+
+      const combinados: Medicamento[] = locais.map((m) => ({
         id: m.id,
         nome: m.nome,
         principioAtivo: m.principioAtivo ?? null,
@@ -222,30 +333,21 @@ export default function AtendimentoScreen({
         contraindicacoes: null,
       }));
 
-      if (token && !modoOffline) {
-        try {
-          const dados = await buscarMedicamentos(token);
-          if (Array.isArray(dados)) {
-            const mapa = new Map<number, Medicamento>();
-            for (const item of dados) mapa.set(item.id, item);
-            for (const item of combinados) {
-              if (!mapa.has(item.id)) mapa.set(item.id, item);
-            }
-            combinados = Array.from(mapa.values());
-          }
-        } catch (erroApi) {
-          console.warn("Não foi possível carregar medicamentos da API:", erroApi);
-        }
-      }
-
       combinados.sort((a, b) => a.nome.localeCompare(b.nome));
       setCatalogoMedicamentos(combinados);
+    } catch (erro) {
+      console.error("Erro ao carregar catálogo de medicamentos:", erro);
     } finally {
       setCarregandoMedicamentos(false);
     }
   }
 
   async function carregarProntuario() {
+    if (!paciente?.id) {
+      setCarregando(false);
+      return;
+    }
+
     try {
       setCarregando(true);
 
@@ -253,7 +355,9 @@ export default function AtendimentoScreen({
 
       if (resultado) {
         setProntuario(resultado);
-        setTipoSanguineo(resultado.tipoSanguineo || "");
+        setTipoSanguineo(
+          normalizarTipoSanguineo(resultado.tipoSanguineo) || ""
+        );
         setAlergias(resultado.alergias || "");
         setCondicoesCronicas(resultado.condicoesCronicas || "");
         setUsoContinuo(formatarUsoContinuoParaExibicao(resultado.usoContinuo));
@@ -268,11 +372,18 @@ export default function AtendimentoScreen({
   }
 
   useEffect(() => {
+    if (!paciente?.id) {
+      setCarregando(false);
+      return;
+    }
+
     carregarProntuario();
     carregarCatalogoMedicamentos();
-  }, [paciente.id, token, modoOffline]);
+  }, [paciente?.id, token, modoOffline]);
 
-  function montarResumoMedicamentos(lista: MedicamentoAdministradoItem[]): string {
+  function montarResumoMedicamentos(
+    lista: MedicamentoAdministradoItem[]
+  ): string {
     return lista
       .map((item) => {
         const extras = [
@@ -302,7 +413,11 @@ export default function AtendimentoScreen({
       return;
     }
     if (!novoMedMiligramagem.trim()) {
-      mostrarAviso("alerta", "Atenção", "Informe a miligramagem do medicamento.");
+      mostrarAviso(
+        "alerta",
+        "Atenção",
+        "Informe a miligramagem do medicamento."
+      );
       return;
     }
 
@@ -310,16 +425,20 @@ export default function AtendimentoScreen({
     const nomeLimpo = novoMedNome.trim();
     const mgLimpa = novoMedMiligramagem.trim();
 
-    await salvarMedicamentoLocal(
-      {
-        id: idGerado,
-        nome: nomeLimpo,
-        miligramagem: mgLimpa,
-        apresentacao: mgLimpa,
-        sincronizado: 0,
-      },
-      0
-    );
+    try {
+      await salvarMedicamentoLocal(
+        {
+          id: idGerado,
+          nome: nomeLimpo,
+          miligramagem: mgLimpa,
+          apresentacao: mgLimpa,
+          sincronizado: 0,
+        },
+        0
+      );
+    } catch (erro) {
+      console.warn("Erro ao persistir medicamento localmente:", erro);
+    }
 
     const novoCatalogoItem: Medicamento = {
       id: idGerado,
@@ -333,11 +452,12 @@ export default function AtendimentoScreen({
     setCatalogoMedicamentos((prev) =>
       [...prev, novoCatalogoItem].sort((a, b) => a.nome.localeCompare(b.nome))
     );
+    setBuscaMedicamento("");
     setMedicamentoAtivo(novoCatalogoItem);
     setNovoMedNome("");
     setNovoMedMiligramagem("");
     setModalNovoMedAberto(false);
-    setDropdownAberto(false);
+    setDropdownAberto(true);
   }
 
   function adicionarMedicamentoAoAtendimento() {
@@ -353,305 +473,250 @@ export default function AtendimentoScreen({
       return;
     }
 
-    const viaLimpa = viaAdmin.replace(/[^A-Za-zÀ-ÿ ]/g, "").trim().slice(0, 30);
+    const viaLimpa = viaAdmin
+      .replace(/[^A-Za-zÀ-ÿ ]/g, "")
+      .trim()
+      .slice(0, 30);
 
     const novoItem: MedicamentoAdministradoItem = {
-      id: Crypto.randomUUID(),
+      id: gerarIdSeguro(),
       medicamentoId: medicamentoAtivo.id,
       nome: medicamentoAtivo.nome,
       miligramagem: medicamentoAtivo.apresentacao ?? null,
       dose: String(valorDose),
       unidade: unidadeAdmin,
-      via: viaLimpa,
+      via: viaLimpa || "VO",
       administradoEm: new Date().toISOString(),
     };
 
-    const atualizada = [...medicamentosSelecionados, novoItem];
-    setMedicamentosSelecionados(atualizada);
-    setMedicamentosAdministrados(montarResumoMedicamentos(atualizada));
-
+    const atualizados = [...medicamentosSelecionados, novoItem];
+    setMedicamentosSelecionados(atualizados);
+    setMedicamentosAdministrados(montarResumoMedicamentos(atualizados));
     setMedicamentoAtivo(null);
     setDoseAdmin("");
     setViaAdmin("");
-    setBuscaMedicamento("");
   }
 
-  function removerMedicamentoAdministrado(idItem: string) {
-    const atualizada = medicamentosSelecionados.filter((item) => item.id !== idItem);
-    setMedicamentosSelecionados(atualizada);
-    setMedicamentosAdministrados(montarResumoMedicamentos(atualizada));
+  function removerMedicamentoSelecionado(id: string) {
+    const atualizados = medicamentosSelecionados.filter((item) => item.id !== id);
+    setMedicamentosSelecionados(atualizados);
+    setMedicamentosAdministrados(montarResumoMedicamentos(atualizados));
   }
 
-  const medicamentosFiltrados = catalogoMedicamentos.filter((item) => {
-    const termo = normalizarTexto(buscaMedicamento);
-    if (!termo) return true;
-
-    return (
-      normalizarTexto(item.nome ?? "").includes(termo) ||
-      normalizarTexto(item.principioAtivo ?? "").includes(termo) ||
-      normalizarTexto(item.apresentacao ?? "").includes(termo)
-    );
-  });
-
-  function campo(
-    titulo: string,
-    valor: string,
-    alterar: (texto: string) => void,
-    placeholder: string,
-    multiline = false
-  ) {
-    return (
-      <View style={styles.campo}>
-        <Text style={styles.label}>{titulo}</Text>
-
-        <TextInput
-          style={[styles.input, multiline && styles.inputMultiline]}
-          value={valor}
-          onChangeText={alterar}
-          placeholder={placeholder}
-          placeholderTextColor="#999"
-          multiline={multiline}
-          textAlignVertical={multiline ? "top" : "center"}
-        />
-      </View>
-    );
-  }
-
-  function opcoes(
-    titulo: string,
-    valores: string[],
-    selecionado: string,
-    alterar: (valor: string) => void
-  ) {
-    return (
-      <View style={styles.campo}>
-        <Text style={styles.label}>{titulo}</Text>
-
-        <View style={styles.opcoes}>
-          {valores.map((valor) => (
-            <TouchableOpacity
-              key={valor}
-              style={[
-                styles.opcao,
-                selecionado === valor && styles.opcaoSelecionada,
-              ]}
-              onPress={() => alterar(valor)}
-            >
-              <Text
-                style={[
-                  styles.textoOpcao,
-                  selecionado === valor && styles.textoOpcaoSelecionada,
-                ]}
-              >
-                {valor}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-    );
-  }
-
-  async function finalizarAtendimento() {
-    if (!queixaPrincipal.trim()) {
-      mostrarAviso("alerta", "Atenção", "Informe a queixa principal.");
-      return;
-    }
-
-    if (!triagemClassificacao) {
-      mostrarAviso("alerta", "Atenção", "Selecione a classificação de risco.");
+  async function handleSalvarAtendimento() {
+    if (!paciente?.id) {
+      mostrarAviso("erro", "Erro", "Paciente não identificado.");
       return;
     }
 
     try {
       setSalvando(true);
-
       const agora = new Date().toISOString();
+      const prontuarioExistente =
+        prontuario ?? (await buscarProntuarioPorPessoa(paciente.id));
+      const prontuarioId = prontuarioExistente?.id || gerarIdSeguro();
 
-      const usoContinuoParaSalvar =
-        prontuario?.usoContinuo &&
-        usoContinuo === formatarUsoContinuoParaExibicao(prontuario.usoContinuo)
-          ? prontuario.usoContinuo ?? null
-          : usoContinuo || null;
-
-      const prontuarioAtual: ProntuarioLocal = {
-        id: prontuario?.id || Crypto.randomUUID(),
+      const tipoSangValidado = normalizarTipoSanguineo(tipoSanguineo);
+      const prontuarioPayload: ProntuarioLocal = {
+        id: prontuarioId,
         pessoaId: paciente.id,
-        tipoSanguineo: normalizarTipoSanguineo(tipoSanguineo),
-        alergias: alergias || null,
-        condicoesCronicas: condicoesCronicas || null,
-        usoContinuo: usoContinuoParaSalvar,
-        observacoes: observacoes || null,
+        tipoSanguineo: tipoSangValidado,
+        alergias: alergias.trim() || null,
+        condicoesCronicas: condicoesCronicas.trim() || null,
+        usoContinuo: usoContinuo.trim() || null,
+        observacoes: observacoes.trim() || null,
         atualizadoEm: agora,
+        sincronizado: 0,
       };
 
-      const textoMedicamentosFinal =
-        medicamentosAdministrados.trim() ||
-        montarResumoMedicamentos(medicamentosSelecionados);
-
       const { sistolica, diastolica } = dividirPressao(pressaoArterial);
-      const fc = parseInteiroSeguro(frequenciaCardiaca);
-      const fr = parseInteiroSeguro(frequenciaRespiratoria);
-      const spo2 = parseInteiroSeguro(saturacao);
-      const temp = parseDecimalSeguro(temperatura);
-      const glic = parseInteiroSeguro(glicemia);
-
-      const gOcular = parseInteiroSeguro(glasgowOcular);
-      const gVerbal = parseInteiroSeguro(glasgowVerbal);
-      const gMotora = parseInteiroSeguro(glasgowMotora);
-
-      const somaGlasgow =
-        gOcular !== null || gVerbal !== null || gMotora !== null
-          ? (gOcular ?? 0) + (gVerbal ?? 0) + (gMotora ?? 0)
-          : null;
-
-      const medicamentosDto: MedicamentoAdministradoPayload[] =
+      const medsPayload: MedicamentoAdministradoPayload[] =
         medicamentosSelecionados
           .filter((m) => m.medicamentoId > 0)
           .map((m) => ({
             medicamentoId: m.medicamentoId,
-            dose: Number(m.dose),
+            dose: Number(m.dose) || 1,
             unidade: m.unidade,
             via: m.via || null,
-            administradoEm: m.administradoEm,
+            administradoEm: m.administradoEm || agora,
           }));
 
-      const dadosAtendimento = {
-        profissionalId: profissional.id,
+      const resumoMeds =
+        medicamentosAdministrados.trim() ||
+        montarResumoMedicamentos(medicamentosSelecionados) ||
+        null;
+
+      const protocoloValidado = normalizarProtocolo(triagemProtocolo);
+      const classificacaoValidada = normalizarClassificacao(
+        triagemClassificacao
+      );
+
+      const atendimentoId = gerarIdSeguro();
+      const dadosAtendimento: Record<string, unknown> = {
+        pessoaId: paciente.id,
+        prontuarioId,
         dataHora: agora,
-        localDescricao: localDescricao || null,
-        queixaPrincipal,
-        sinaisVitais: {
-          pressaoArterial,
-          frequenciaCardiaca,
-          frequenciaRespiratoria,
-          saturacao,
-          temperatura,
-          glicemia,
-        },
+        localDescricao: localDescricao.trim() || null,
+        queixaPrincipal: queixaPrincipal.trim() || null,
         pressaoSistolica: sistolica,
         pressaoDiastolica: diastolica,
-        freqCardiaca: fc,
-        freqRespiratoria: fr,
-        saturacaoO2: spo2,
-        temperatura: temp,
-        glicemia: glic,
-        glasgow: somaGlasgow,
-        glasgowOcular: gOcular,
-        glasgowVerbal: gVerbal,
-        glasgowMotora: gMotora,
-        triagemProtocolo,
-        triagemClassificacao,
-        medicamentos: medicamentosDto,
-        medicamentosAdministrados: textoMedicamentosFinal,
-        procedimentos,
-        destino,
+        freqCardiaca: parseInteiroSeguro(frequenciaCardiaca),
+        freqRespiratoria: parseInteiroSeguro(frequenciaRespiratoria),
+        saturacaoO2: parseInteiroSeguro(saturacao),
+        temperatura: parseDecimalSeguro(temperatura),
+        glicemia: parseDecimalSeguro(glicemia),
+        glasgowOcular: parseInteiroSeguro(glasgowOcular),
+        glasgowVerbal: parseInteiroSeguro(glasgowVerbal),
+        glasgowMotora: parseInteiroSeguro(glasgowMotora),
+        triagemProtocolo: protocoloValidado,
+        triagemClassificacao: classificacaoValidada,
+        medicamentos: medsPayload,
+        medicamentosAdministrados: resumoMeds,
+        procedimentos: procedimentos.trim() || null,
+        destino: destino.trim() || null,
         atualizadoEm: agora,
       };
 
-      const novoAtendimento: AtendimentoLocal = {
-        id: Crypto.randomUUID(),
-        prontuarioId: prontuarioAtual.id,
+      const atendimentoLocalObj: AtendimentoLocal = {
+        id: atendimentoId,
+        prontuarioId,
         dados: dadosAtendimento,
+        sincronizado: 0,
       };
 
-      let prontuarioSincronizado = false;
-      let atendimentoSincronizado = false;
-      let motivoFalhaApi = "";
+      let enviadoOnline = false;
+      let erroOnline: string | null = null;
 
-      if (!modoOffline) {
+      if (!modoOffline && token) {
         try {
-          const payloadProntuario = {
-            id: prontuarioAtual.id,
-            pessoaId: prontuarioAtual.pessoaId,
-            tipoSanguineo: prontuarioAtual.tipoSanguineo ?? null,
-            alergias: prontuarioAtual.alergias ?? null,
-            condicoesCronicas: prontuarioAtual.condicoesCronicas ?? null,
-            usoContinuo: prontuarioAtual.usoContinuo ?? null,
-            observacoes: prontuarioAtual.observacoes ?? null,
-            atualizadoEm: agora,
-          };
-
-          if (prontuario) {
+          if (prontuarioExistente?.id) {
             try {
-              await atualizarProntuario(token, prontuarioAtual.id, payloadProntuario);
+              await atualizarProntuario(token, prontuarioId, {
+                id: prontuarioId,
+                pessoaId: paciente.id,
+                tipoSanguineo: tipoSangValidado,
+                alergias: prontuarioPayload.alergias ?? null,
+                condicoesCronicas: prontuarioPayload.condicoesCronicas ?? null,
+                usoContinuo: prontuarioPayload.usoContinuo ?? null,
+                observacoes: prontuarioPayload.observacoes ?? null,
+                atualizadoEm: agora,
+              });
             } catch {
-              await criarProntuario(token, payloadProntuario);
+              await criarProntuario(token, {
+                id: prontuarioId,
+                pessoaId: paciente.id,
+                tipoSanguineo: tipoSangValidado,
+                alergias: prontuarioPayload.alergias ?? null,
+                condicoesCronicas: prontuarioPayload.condicoesCronicas ?? null,
+                usoContinuo: prontuarioPayload.usoContinuo ?? null,
+                observacoes: prontuarioPayload.observacoes ?? null,
+                atualizadoEm: agora,
+              });
             }
           } else {
-            await criarProntuario(token, payloadProntuario);
+            await criarProntuario(token, {
+              id: prontuarioId,
+              pessoaId: paciente.id,
+              tipoSanguineo: tipoSangValidado,
+              alergias: prontuarioPayload.alergias ?? null,
+              condicoesCronicas: prontuarioPayload.condicoesCronicas ?? null,
+              usoContinuo: prontuarioPayload.usoContinuo ?? null,
+              observacoes: prontuarioPayload.observacoes ?? null,
+              atualizadoEm: agora,
+            });
           }
-          prontuarioSincronizado = true;
 
           await criarAtendimento(token, {
-            id: novoAtendimento.id,
-            prontuarioId: prontuarioAtual.id,
+            id: atendimentoId,
+            prontuarioId,
             dataHora: agora,
-            localDescricao: localDescricao || null,
-            queixaPrincipal,
+            localDescricao: dadosAtendimento.localDescricao as string | null,
+            queixaPrincipal: dadosAtendimento.queixaPrincipal as string | null,
             pressaoSistolica: sistolica,
             pressaoDiastolica: diastolica,
-            freqCardiaca: fc,
-            freqRespiratoria: fr,
-            saturacaoO2: spo2,
-            temperatura: temp,
-            glicemia: glic,
-            glasgowOcular: gOcular,
-            glasgowVerbal: gVerbal,
-            glasgowMotora: gMotora,
-            triagemProtocolo,
-            triagemClassificacao,
-            medicamentos: medicamentosDto,
-            procedimentos: procedimentos || null,
-            destino: destino || null,
+            freqCardiaca: dadosAtendimento.freqCardiaca as number | null,
+            freqRespiratoria: dadosAtendimento.freqRespiratoria as number | null,
+            saturacaoO2: dadosAtendimento.saturacaoO2 as number | null,
+            temperatura: dadosAtendimento.temperatura as number | null,
+            glicemia: dadosAtendimento.glicemia as number | null,
+            glasgowOcular: dadosAtendimento.glasgowOcular as number | null,
+            glasgowVerbal: dadosAtendimento.glasgowVerbal as number | null,
+            glasgowMotora: dadosAtendimento.glasgowMotora as number | null,
+            triagemProtocolo: protocoloValidado,
+            triagemClassificacao: classificacaoValidada,
+            medicamentos: medsPayload,
+            procedimentos: dadosAtendimento.procedimentos as string | null,
+            destino: dadosAtendimento.destino as string | null,
             atualizadoEm: agora,
           });
-          atendimentoSincronizado = true;
+
+          enviadoOnline = true;
         } catch (erroApi) {
-          motivoFalhaApi =
-            erroApi instanceof Error ? erroApi.message : "Erro na API";
-          console.warn(
-            "Falha ao enviar atendimento/prontuário para a API. Salvando no SQLite:",
-            erroApi
-          );
+          erroOnline =
+            erroApi instanceof Error
+              ? erroApi.message
+              : "Falha ao enviar ao servidor";
+          console.warn("Falha ao enviar atendimento online:", erroApi);
         }
       }
 
-      await salvarProntuario(prontuarioAtual, prontuarioSincronizado ? 1 : 0);
-      await salvarAtendimentoLocal(
-        novoAtendimento,
-        atendimentoSincronizado ? 1 : 0
-      );
+      await salvarProntuario(prontuarioPayload, enviadoOnline ? 1 : 0);
+      await salvarAtendimentoLocal(atendimentoLocalObj, enviadoOnline ? 1 : 0);
+      setProntuario({
+        ...prontuarioPayload,
+        sincronizado: enviadoOnline ? 1 : 0,
+      });
 
-      mostrarAviso(
-        atendimentoSincronizado ? "sucesso" : "alerta",
-        atendimentoSincronizado
-          ? "Atendimento cadastrado e enviado"
-          : "Dado cadastrado mas não enviado",
-        atendimentoSincronizado
-          ? "Atendimento e prontuário salvos no SQLite e enviados ao servidor."
-          : modoOffline
-          ? "Atendimento salvo no SQLite local, mas NÃO enviado ao servidor (Modo Offline ativo)."
-          : `Atendimento salvo no SQLite local, mas NÃO enviado ao servidor (${motivoFalhaApi || "sem conexão com a API"}).`,
-        aoVoltar
-      );
+      if (enviadoOnline) {
+        mostrarAviso(
+          "sucesso",
+          "Atendimento enviado",
+          "Atendimento e prontuário enviados ao servidor.",
+          aoVoltar
+        );
+      } else if (modoOffline) {
+        mostrarAviso(
+          "alerta",
+          "Salvo para sincronização",
+          "Será sincronizado após ficar online.",
+          aoVoltar
+        );
+      } else {
+        mostrarAviso(
+          "alerta",
+          "Pendente de sincronização",
+          `Em Modo Online, não foi possível enviar ao servidor (${erroOnline}). Clique em Sincronizar para tentar novamente.`,
+          aoVoltar
+        );
+      }
     } catch (erro) {
-      console.error("Erro ao salvar atendimento:", erro);
       mostrarAviso(
         "erro",
-        "Erro",
-        "Não foi possível salvar o atendimento no dispositivo."
+        "Erro ao salvar",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o atendimento."
       );
     } finally {
       setSalvando(false);
     }
   }
 
+  const medicamentosFiltrados = catalogoMedicamentos.filter((med) => {
+    const termo = normalizarTexto(buscaMedicamento);
+    if (!termo) return true;
+    return (
+      normalizarTexto(med.nome).includes(termo) ||
+      normalizarTexto(med.principioAtivo || "").includes(termo) ||
+      normalizarTexto(med.apresentacao || "").includes(termo)
+    );
+  });
+
   if (carregando) {
     return (
       <View style={styles.carregando}>
         <ActivityIndicator size="large" color="#E27B1D" />
-        <Text style={styles.textoCarregando}>Carregando prontuário...</Text>
+        <Text style={styles.textoCarregando}>Carregando atendimento...</Text>
       </View>
     );
   }
@@ -660,454 +725,474 @@ export default function AtendimentoScreen({
     <View style={styles.container}>
       <View style={styles.topo}>
         <View>
-          <Text style={styles.titulo}>MedicalField</Text>
-          <Text style={styles.subtitulo}>Registro de atendimento</Text>
+          <Text style={styles.titulo}>Atendimento de emergência</Text>
+          <Text style={styles.subtitulo}>
+            {modoOffline ? "Modo Offline" : "Modo Online"}
+          </Text>
         </View>
-
-        <View style={styles.topoDireita}>
-          <View
-            style={[
-              styles.pillStatus,
-              modoOffline ? styles.pillOffline : styles.pillOnline,
-            ]}
-          >
-            <View
-              style={[
-                styles.pontoStatus,
-                modoOffline ? styles.pontoOffline : styles.pontoOnline,
-              ]}
-            />
-            <Text
-              style={[
-                styles.textoPillStatus,
-                modoOffline ? styles.textoPillOffline : styles.textoPillOnline,
-              ]}
-            >
-              {modoOffline ? "OFFLINE • NÃO ENVIADO" : "ONLINE"}
-            </Text>
-          </View>
-
-          <TouchableOpacity onPress={aoVoltar}>
-            <Text style={styles.voltar}>Voltar</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity onPress={aoVoltar}>
+          <Text style={styles.voltar}>Voltar</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView
-        style={styles.conteudo}
-        contentContainerStyle={styles.conteudoInterno}
-        keyboardShouldPersistTaps="handled"
+        style={styles.formulario}
+        contentContainerStyle={styles.formularioConteudo}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.boasVindas}>Atendimento de emergência</Text>
-
-        <View
-          style={[
-            styles.cardStatusVisual,
-            modoOffline ? styles.cardStatusOffline : styles.cardStatusOnline,
-          ]}
-        >
-          <View style={styles.cardStatusLinha}>
-            <Text style={styles.iconeStatus}>
-              {modoOffline ? "📡✕" : "☁✓"}
-            </Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.tituloStatusVisual}>
-                {modoOffline
-                  ? "Modo Offline — Registro local pendente de envio"
-                  : "Modo Online — Sincronização ativa com o servidor"}
-              </Text>
-              <Text style={styles.descricaoStatusVisual}>
-                {modoOffline
-                  ? "Ao salvar, o registro ficará armazenado no dispositivo e não será enviado até você voltar para Online."
-                  : "O registro será salvo localmente e enviado para o servidor assim que concluído."}
-              </Text>
-            </View>
-          </View>
-        </View>
-
         <View style={styles.cardPaciente}>
-          <Text style={styles.tituloCard}>Paciente</Text>
-          <Text style={styles.nomePaciente}>{paciente.nome}</Text>
-          <Text style={styles.detalhesPaciente}>
-            CPF: {paciente.cpf || "Não informado"}
+          <Text style={styles.labelCard}>Paciente</Text>
+          <Text style={styles.nomePaciente}>
+            {paciente?.nome || "Paciente não identificado"}
           </Text>
-          <Text style={styles.detalhesPaciente}>
-            Profissional: {profissional.nome}
+          <Text style={styles.cpfPaciente}>
+            CPF: {paciente?.cpf || "Não informado"}
+          </Text>
+          <Text style={styles.cpfPaciente}>
+            Nascimento: {paciente?.dataNascimento || "Não informado"}
+          </Text>
+          <Text style={styles.cpfPaciente}>
+            Sexo: {paciente?.sexo || "Não informado"}
+          </Text>
+          <Text style={styles.cpfPaciente}>
+            Telefone: {paciente?.telefone || "Não informado"}
+          </Text>
+          <Text style={styles.cpfPaciente}>
+            E-mail: {paciente?.email || "Não informado"}
+          </Text>
+          <Text style={styles.profissionalTexto}>
+            Profissional: {profissional?.nome || "Socorrista"}
           </Text>
         </View>
 
-        <Text style={styles.tituloSecao}>Prontuário médico</Text>
+        <Text style={styles.secao}>Dados do prontuário</Text>
 
-        {campo(
-          "Tipo sanguíneo",
-          tipoSanguineo,
-          setTipoSanguineo,
-          "Ex.: O+, A-, AB+"
-        )}
-        {campo("Alergias", alergias, setAlergias, "Informe as alergias", true)}
-        {campo(
-          "Condições crônicas",
-          condicoesCronicas,
-          setCondicoesCronicas,
-          "Informe as condições",
-          true
-        )}
-        {campo(
-          "Medicamentos de uso contínuo",
-          usoContinuo,
-          setUsoContinuo,
-          "Informe os medicamentos",
-          true
-        )}
-        {campo(
-          "Observações do prontuário",
-          observacoes,
-          setObservacoes,
-          "Outras informações importantes",
-          true
-        )}
+        <Text style={styles.label}>Tipo sanguíneo</Text>
+        <TouchableOpacity
+          style={styles.seletorDropdown}
+          onPress={() => setDropdownSangueAberto((prev) => !prev)}
+        >
+          <Text style={styles.textoSeletor}>
+            {tipoSanguineo || "Selecione o tipo sanguíneo..."}
+          </Text>
+          <Text style={styles.linkDropdown}>
+            {dropdownSangueAberto ? "Fechar" : "Selecionar"}
+          </Text>
+        </TouchableOpacity>
 
-        <Text style={styles.tituloSecao}>Dados do atendimento</Text>
-
-        {campo(
-          "Local / ocorrência",
-          localDescricao,
-          setLocalDescricao,
-          "Ex.: BR-386 km 340"
+        {dropdownSangueAberto && (
+          <View style={styles.listaDropdown}>
+            {TIPOS_SANGUINEOS_VALIDOS.map((tipo) => (
+              <TouchableOpacity
+                key={tipo}
+                style={styles.itemDropdown}
+                onPress={() => {
+                  setTipoSanguineo(tipo);
+                  setDropdownSangueAberto(false);
+                }}
+              >
+                <Text style={styles.nomeMedItem}>{tipo}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         )}
 
-        {campo(
-          "Queixa principal *",
-          queixaPrincipal,
-          setQueixaPrincipal,
-          "Descreva o motivo do atendimento",
-          true
-        )}
+        <Text style={styles.label}>Alergias</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: Dipirona, Penicilina"
+          placeholderTextColor="#999"
+          value={alergias}
+          onChangeText={setAlergias}
+        />
 
-        <Text style={styles.tituloSecao}>Sinais vitais</Text>
+        <Text style={styles.label}>Condições crônicas</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: Hipertensão, Diabetes"
+          placeholderTextColor="#999"
+          value={condicoesCronicas}
+          onChangeText={setCondicoesCronicas}
+        />
 
-        {campo(
-          "Pressão arterial",
-          pressaoArterial,
-          setPressaoArterial,
-          "Ex.: 120/80"
-        )}
-        {campo(
-          "Frequência cardíaca",
-          frequenciaCardiaca,
-          setFrequenciaCardiaca,
-          "Ex.: 88"
-        )}
-        {campo(
-          "Frequência respiratória",
-          frequenciaRespiratoria,
-          setFrequenciaRespiratoria,
-          "Ex.: 18"
-        )}
-        {campo(
-          "Saturação de oxigênio",
-          saturacao,
-          setSaturacao,
-          "Ex.: 98"
-        )}
-        {campo(
-          "Temperatura (°C)",
-          temperatura,
-          setTemperatura,
-          "Ex.: 36.5"
-        )}
-        {campo(
-          "Glicemia (mg/dL)",
-          glicemia,
-          setGlicemia,
-          "Ex.: 100"
-        )}
+        <Text style={styles.label}>Medicamentos de uso contínuo</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: Losartana 50mg"
+          placeholderTextColor="#999"
+          value={usoContinuo}
+          onChangeText={setUsoContinuo}
+        />
 
-        <Text style={styles.tituloSecao}>Avaliação e classificação</Text>
+        <Text style={styles.label}>Observações do prontuário</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          multiline
+          placeholder="Observações clínicas relevantes..."
+          placeholderTextColor="#999"
+          value={observacoes}
+          onChangeText={setObservacoes}
+        />
 
-        {campo(
-          "Glasgow Ocular (1 a 4)",
-          glasgowOcular,
-          setGlasgowOcular,
-          "Ex.: 4"
-        )}
-        {campo(
-          "Glasgow Verbal (1 a 5)",
-          glasgowVerbal,
-          setGlasgowVerbal,
-          "Ex.: 5"
-        )}
-        {campo(
-          "Glasgow Motora (1 a 6)",
-          glasgowMotora,
-          setGlasgowMotora,
-          "Ex.: 6"
-        )}
+        <Text style={styles.secao}>Ocorrência e sinais vitais</Text>
 
-        {opcoes(
-          "Protocolo de triagem",
-          ["MANCHESTER", "START"],
-          triagemProtocolo,
-          setTriagemProtocolo
-        )}
+        <Text style={styles.label}>Local da ocorrência</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: Av. Borges de Medeiros, 1500"
+          placeholderTextColor="#999"
+          value={localDescricao}
+          onChangeText={setLocalDescricao}
+        />
 
-        {opcoes(
-          "Classificação de risco *",
-          ["VERMELHO", "LARANJA", "AMARELO", "VERDE", "AZUL", "PRETO"],
-          triagemClassificacao,
-          setTriagemClassificacao
-        )}
+        <Text style={styles.label}>Queixa principal</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          multiline
+          placeholder="Descreva a queixa principal..."
+          placeholderTextColor="#999"
+          value={queixaPrincipal}
+          onChangeText={setQueixaPrincipal}
+        />
 
-        <Text style={styles.tituloSecao}>Conduta e encaminhamento</Text>
+        <Text style={styles.label}>Pressão arterial (mmHg)</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: 120/80"
+          placeholderTextColor="#999"
+          value={pressaoArterial}
+          onChangeText={setPressaoArterial}
+        />
 
-        <View style={styles.campo}>
-          <View style={styles.linhaRotuloBotao}>
-            <Text style={styles.label}>Selecionar medicamento</Text>
-            <TouchableOpacity
-              onPress={() => {
-                if (!catalogoMedicamentos.length) {
-                  carregarCatalogoMedicamentos();
+        <Text style={styles.label}>Frequência cardíaca (bpm)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 80"
+          placeholderTextColor="#999"
+          value={frequenciaCardiaca}
+          onChangeText={setFrequenciaCardiaca}
+        />
+
+        <Text style={styles.label}>Frequência respiratória (irpm)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 16"
+          placeholderTextColor="#999"
+          value={frequenciaRespiratoria}
+          onChangeText={setFrequenciaRespiratoria}
+        />
+
+        <Text style={styles.label}>Saturação O2 (%)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 98"
+          placeholderTextColor="#999"
+          value={saturacao}
+          onChangeText={setSaturacao}
+        />
+
+        <Text style={styles.label}>Temperatura (°C)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 36.5"
+          placeholderTextColor="#999"
+          value={temperatura}
+          onChangeText={setTemperatura}
+        />
+
+        <Text style={styles.label}>Glicemia (mg/dL)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 95"
+          placeholderTextColor="#999"
+          value={glicemia}
+          onChangeText={setGlicemia}
+        />
+
+        <Text style={styles.secao}>Glasgow e triagem</Text>
+
+        <Text style={styles.label}>Glasgow Ocular (1 a 4)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 4"
+          placeholderTextColor="#999"
+          value={glasgowOcular}
+          onChangeText={setGlasgowOcular}
+        />
+
+        <Text style={styles.label}>Glasgow Verbal (1 a 5)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 5"
+          placeholderTextColor="#999"
+          value={glasgowVerbal}
+          onChangeText={setGlasgowVerbal}
+        />
+
+        <Text style={styles.label}>Glasgow Motora (1 a 6)</Text>
+        <TextInput
+          style={styles.input}
+          keyboardType="numeric"
+          placeholder="Ex.: 6"
+          placeholderTextColor="#999"
+          value={glasgowMotora}
+          onChangeText={setGlasgowMotora}
+        />
+
+        <Text style={styles.label}>Protocolo de triagem</Text>
+        <View style={styles.linhaProtocolos}>
+          {PROTOCOLOS_TRIAGEM.map((proto) => {
+            const ativo = triagemProtocolo.toUpperCase() === proto;
+            return (
+              <TouchableOpacity
+                key={proto}
+                style={[
+                  styles.chipProtocolo,
+                  ativo && styles.chipProtocoloAtivo,
+                ]}
+                onPress={() => setTriagemProtocolo(proto)}
+              >
+                <Text
+                  style={[
+                    styles.textoChipProtocolo,
+                    ativo && styles.textoChipProtocoloAtivo,
+                  ]}
+                >
+                  {proto}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>Classificação de risco</Text>
+        <View style={styles.gradeCores}>
+          {CORES_TRIAGEM.map((item) => {
+            const selecionada =
+              triagemClassificacao.trim().toUpperCase() === item.cor;
+            return (
+              <TouchableOpacity
+                key={item.cor}
+                style={[
+                  styles.cardCor,
+                  {
+                    backgroundColor: item.bg,
+                    borderColor: selecionada ? "#111827" : item.borda,
+                    borderWidth: selecionada ? 2.5 : 1.5,
+                  },
+                ]}
+                onPress={() =>
+                  setTriagemClassificacao((prev) =>
+                    prev.trim().toUpperCase() === item.cor ? "" : item.cor
+                  )
                 }
-                setDropdownAberto((prev) => !prev);
-              }}
+              >
+                <View
+                  style={[
+                    styles.bolinhaCor,
+                    { backgroundColor: item.borda },
+                  ]}
+                />
+                <Text style={[styles.textoCardCor, { color: item.texto }]}>
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.secao}>Conduta e encaminhamento</Text>
+
+        <View style={styles.linhaTopoMed}>
+          <Text style={styles.label}>Selecionar medicamento</Text>
+          <TouchableOpacity onPress={() => setDropdownAberto((prev) => !prev)}>
+            <Text style={styles.linkDropdown}>
+              {dropdownAberto ? "Fechar lista" : "Abrir dropdown"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          style={styles.seletorDropdown}
+          onPress={() => setDropdownAberto((prev) => !prev)}
+        >
+          <Text style={styles.textoSeletor}>
+            {medicamentoAtivo
+              ? medicamentoAtivo.nome
+              : "Selecione um medicamento ou cadastre um novo..."}
+          </Text>
+          <Text style={styles.linkDropdown}>▼</Text>
+        </TouchableOpacity>
+
+        {dropdownAberto && (
+          <View style={styles.listaDropdown}>
+            <TextInput
+              style={styles.inputBuscaMed}
+              placeholder="Buscar por nome, princípio ativo ou miligramagem..."
+              placeholderTextColor="#999"
+              value={buscaMedicamento}
+              onChangeText={setBuscaMedicamento}
+            />
+
+            {carregandoMedicamentos ? (
+              <Text style={styles.textoSecundarioMed}>
+                Carregando medicamentos...
+              </Text>
+            ) : (
+              medicamentosFiltrados.map((med) => (
+                <TouchableOpacity
+                  key={med.id}
+                  style={styles.itemDropdown}
+                  onPress={() => escolherMedicamentoDoDropdown(med)}
+                >
+                  <Text style={styles.nomeMedItem}>{med.nome}</Text>
+                  {(med.principioAtivo || med.apresentacao) && (
+                    <Text style={styles.detalheMedItem}>
+                      {[med.principioAtivo, med.apresentacao]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              ))
+            )}
+
+            <TouchableOpacity
+              style={styles.botaoNovoMedLista}
+              onPress={() => setModalNovoMedAberto(true)}
             >
-              <Text style={styles.linkAcao}>
-                {dropdownAberto ? "Fechar lista" : "Abrir dropdown"}
+              <Text style={styles.textoNovoMedLista}>
+                + Medicamento não encontrado? Digite aqui
               </Text>
             </TouchableOpacity>
           </View>
+        )}
 
-          <TouchableOpacity
-            style={styles.seletorDropdownTrigger}
-            onPress={() => {
-              if (!catalogoMedicamentos.length) {
-                carregarCatalogoMedicamentos();
-              }
-              setDropdownAberto((prev) => !prev);
-            }}
-          >
-            <Text style={styles.textoSeletor}>
-              {medicamentoAtivo
-                ? `${medicamentoAtivo.nome}${
-                    medicamentoAtivo.apresentacao
-                      ? ` (${medicamentoAtivo.apresentacao})`
-                      : ""
-                  }`
-                : "Selecione um medicamento ou cadastre um novo..."}
-            </Text>
-            <Text style={styles.setaDropdown}>{dropdownAberto ? "▲" : "▼"}</Text>
-          </TouchableOpacity>
+        {medicamentoAtivo && (
+          <View style={styles.boxConfigMed}>
+            <Text style={styles.nomeMedAtivo}>{medicamentoAtivo.nome}</Text>
+            <Text style={styles.label}>Dose</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="numeric"
+              placeholder="Ex.: 5"
+              placeholderTextColor="#999"
+              value={doseAdmin}
+              onChangeText={setDoseAdmin}
+            />
 
-          {dropdownAberto && (
-            <View style={styles.caixaDropdown}>
-              <TextInput
-                style={styles.inputBusca}
-                placeholder="Buscar por nome, princípio ativo ou miligramagem..."
-                placeholderTextColor="#999"
-                value={buscaMedicamento}
-                onChangeText={setBuscaMedicamento}
-              />
-
-              {carregandoMedicamentos ? (
-                <View style={styles.estadoLista}>
-                  <ActivityIndicator color="#E27B1D" />
-                  <Text style={styles.textoSecundarioLista}>
-                    Carregando medicamentos...
-                  </Text>
-                </View>
-              ) : (
-                <ScrollView
-                  style={styles.listaDropdown}
-                  nestedScrollEnabled
-                  keyboardShouldPersistTaps="handled"
+            <Text style={styles.label}>Unidade</Text>
+            <View style={styles.linhaUnidades}>
+              {(["mg", "mcg", "g", "mL", "UI"] as const).map((un) => (
+                <TouchableOpacity
+                  key={un}
+                  style={[
+                    styles.chipUnidade,
+                    unidadeAdmin === un && styles.chipUnidadeAtivo,
+                  ]}
+                  onPress={() => setUnidadeAdmin(un)}
                 >
-                  {medicamentosFiltrados.map((med) => (
-                    <TouchableOpacity
-                      key={med.id}
-                      style={styles.itemDropdown}
-                      onPress={() => escolherMedicamentoDoDropdown(med)}
-                    >
-                      <Text style={styles.nomeItemDropdown}>{med.nome}</Text>
-                      {(med.principioAtivo || med.apresentacao) && (
-                        <Text style={styles.detalheItemDropdown}>
-                          {[med.principioAtivo, med.apresentacao]
-                            .filter(Boolean)
-                            .join(" • ")}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  ))}
-
-                  <TouchableOpacity
-                    style={styles.itemNaoEncontrado}
-                    onPress={() => {
-                      setNovoMedNome(buscaMedicamento.trim());
-                      setNovoMedMiligramagem("");
-                      setModalNovoMedAberto(true);
-                    }}
-                  >
-                    <Text style={styles.textoNaoEncontrado}>
-                      + Medicamento não encontrado? Digite aqui
-                    </Text>
-                  </TouchableOpacity>
-                </ScrollView>
-              )}
-            </View>
-          )}
-
-          {medicamentoAtivo && (
-            <View style={styles.painelDoseVia}>
-              <Text style={styles.tituloPainelDose}>
-                Adicionar: {medicamentoAtivo.nome}
-                {medicamentoAtivo.apresentacao
-                  ? ` (${medicamentoAtivo.apresentacao})`
-                  : ""}
-              </Text>
-
-              <TextInput
-                style={styles.input}
-                placeholder="Dose numérica (ex.: 500)"
-                placeholderTextColor="#999"
-                keyboardType="decimal-pad"
-                value={doseAdmin}
-                onChangeText={setDoseAdmin}
-              />
-
-              <View style={styles.opcoes}>
-                {(["mg", "mcg", "g", "mL", "UI"] as const).map((un) => (
-                  <TouchableOpacity
-                    key={un}
+                  <Text
                     style={[
-                      styles.opcao,
-                      unidadeAdmin === un && styles.opcaoSelecionada,
+                      styles.textoChipUnidade,
+                      unidadeAdmin === un && styles.textoChipUnidadeAtivo,
                     ]}
-                    onPress={() => setUnidadeAdmin(un)}
                   >
-                    <Text
-                      style={[
-                        styles.textoOpcao,
-                        unidadeAdmin === un && styles.textoOpcaoSelecionada,
-                      ]}
-                    >
-                      {un}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <TextInput
-                style={styles.input}
-                placeholder="Via (ex.: EV, VO, IM)"
-                placeholderTextColor="#999"
-                value={viaAdmin}
-                onChangeText={setViaAdmin}
-              />
-
-              <View style={styles.linhaBotoesPainel}>
-                <TouchableOpacity
-                  style={styles.botaoInserirMed}
-                  onPress={adicionarMedicamentoAoAtendimento}
-                >
-                  <Text style={styles.textoBotaoInserirMed}>
-                    + Inserir na conduta
+                    {un}
                   </Text>
                 </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.botaoLimparMed}
-                  onPress={() => setMedicamentoAtivo(null)}
-                >
-                  <Text style={styles.textoCancelar}>Cancelar</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {medicamentosSelecionados.length > 0 && (
-            <View style={styles.chipsContainer}>
-              {medicamentosSelecionados.map((item) => (
-                <View key={item.id} style={styles.chipItem}>
-                  <Text style={styles.chipTexto}>
-                    {item.nome}
-                    {item.miligramagem ? ` (${item.miligramagem})` : ""} •{" "}
-                    {item.dose} {item.unidade}
-                    {item.via ? ` • ${item.via}` : ""}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => removerMedicamentoAdministrado(item.id)}
-                  >
-                    <Text style={styles.chipRemover}>Remover</Text>
-                  </TouchableOpacity>
-                </View>
               ))}
             </View>
-          )}
-        </View>
 
-        {campo(
-          "Medicamentos administrados",
-          medicamentosAdministrados,
-          setMedicamentosAdministrados,
-          "Resumo dos medicamentos administrados",
-          true
+            <Text style={styles.label}>Via de administração</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ex.: EV, IM, VO"
+              placeholderTextColor="#999"
+              value={viaAdmin}
+              onChangeText={setViaAdmin}
+            />
+
+            <TouchableOpacity
+              style={styles.botaoAddMed}
+              onPress={adicionarMedicamentoAoAtendimento}
+            >
+              <Text style={styles.textoAddMed}>Adicionar ao atendimento</Text>
+            </TouchableOpacity>
+          </View>
         )}
 
-        {campo(
-          "Procedimentos realizados",
-          procedimentos,
-          setProcedimentos,
-          "Descreva os procedimentos",
-          true
-        )}
+        {medicamentosSelecionados.map((item) => (
+          <View key={item.id} style={styles.pillMed}>
+            <Text style={styles.textoPillMed}>
+              {item.nome} • {item.dose} {item.unidade} • {item.via}
+            </Text>
+            <TouchableOpacity
+              onPress={() => removerMedicamentoSelecionado(item.id)}
+            >
+              <Text style={styles.acaoRemover}>Remover</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
 
-        {campo(
-          "Destino do paciente",
-          destino,
-          setDestino,
-          "Ex.: Hospital, UBS..."
-        )}
+        <Text style={styles.label}>Medicamentos administrados</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          multiline
+          placeholder="Resumo dos medicamentos administrados..."
+          placeholderTextColor="#999"
+          value={medicamentosAdministrados}
+          onChangeText={setMedicamentosAdministrados}
+        />
+
+        <Text style={styles.label}>Procedimentos realizados</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          multiline
+          placeholder="Ex.: Oxigenoterapia, acesso venoso..."
+          placeholderTextColor="#999"
+          value={procedimentos}
+          onChangeText={setProcedimentos}
+        />
+
+        <Text style={styles.label}>Destino</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Ex.: Hospital de Pronto Socorro"
+          placeholderTextColor="#999"
+          value={destino}
+          onChangeText={setDestino}
+        />
 
         <TouchableOpacity
-          style={[
-            styles.botaoSalvar,
-            salvando && styles.botaoDesabilitado,
-          ]}
-          onPress={finalizarAtendimento}
+          style={[styles.botaoSalvar, salvando && styles.botaoDesabilitado]}
+          onPress={handleSalvarAtendimento}
           disabled={salvando}
         >
-          {salvando ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.textoBotaoSalvar}>Salvar atendimento</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.botaoCancelar}
-          onPress={aoVoltar}
-          disabled={salvando}
-        >
-          <Text style={styles.textoCancelar}>Cancelar</Text>
+          <Text style={styles.textoBotaoSalvar}>
+            {salvando ? "Salvando..." : "Salvar atendimento"}
+          </Text>
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Modal padrão para cadastrar medicamento + miligramagem */}
       <Modal
         visible={modalNovoMedAberto}
         transparent
         animationType="fade"
-        onRequestClose={() => setModalNovoMedAberto(false)}
+        onRequestClose={() => {
+          setModalNovoMedAberto(false);
+        }}
       >
-        <View style={styles.modalFundo}>
+        <View style={styles.fundoModal}>
           <View style={styles.modalBox}>
-            <Text style={styles.modalTitulo}>
-              Medicamento não encontrado
-            </Text>
-            <Text style={styles.modalSubtitulo}>
-              Informe o nome e a miligramagem para adicionar ao uso no atendimento.
-            </Text>
-
+            <Text style={styles.tituloModal}>Novo medicamento</Text>
             <Text style={styles.label}>Nome do medicamento *</Text>
             <TextInput
               style={styles.input}
@@ -1116,8 +1201,7 @@ export default function AtendimentoScreen({
               value={novoMedNome}
               onChangeText={setNovoMedNome}
             />
-
-            <Text style={styles.label}>Miligramagem *</Text>
+            <Text style={styles.label}>Miligramagem / Apresentação *</Text>
             <TextInput
               style={styles.input}
               placeholder="Ex.: 500 mg"
@@ -1125,456 +1209,272 @@ export default function AtendimentoScreen({
               value={novoMedMiligramagem}
               onChangeText={setNovoMedMiligramagem}
             />
-
             <TouchableOpacity
               style={styles.botaoSalvar}
               onPress={salvarNovoMedicamentoPadrao}
             >
-              <Text style={styles.textoBotaoSalvar}>
-                Salvar medicamento
-              </Text>
+              <Text style={styles.textoBotaoSalvar}>Salvar medicamento</Text>
             </TouchableOpacity>
-
             <TouchableOpacity
-              style={styles.botaoCancelar}
+              style={styles.botaoCancelarModal}
               onPress={() => setModalNovoMedAberto(false)}
             >
-              <Text style={styles.textoCancelar}>Cancelar</Text>
+              <Text style={styles.textoCancelarModal}>Cancelar</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      {/* Modal central de aviso */}
-      {avisoModal && (
-        <View style={styles.modalFundo}>
+      <Modal
+        visible={!!avisoModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          const cb = avisoModal?.aoFechar;
+          setAvisoModal(null);
+          if (cb) cb();
+        }}
+      >
+        <View style={styles.fundoModal}>
           <View style={styles.modalBox}>
-            <View
-              style={[
-                styles.faixaAviso,
-                avisoModal.tipo === "sucesso"
-                  ? styles.faixaSucesso
-                  : avisoModal.tipo === "alerta"
-                  ? styles.faixaAlerta
-                  : styles.faixaErro,
-              ]}
-            />
-            <Text style={styles.modalTitulo}>{avisoModal.titulo}</Text>
-            <Text style={styles.modalMensagem}>{avisoModal.mensagem}</Text>
+            <Text style={styles.tituloModal}>{avisoModal?.titulo}</Text>
+            <Text style={styles.mensagemModal}>{avisoModal?.mensagem}</Text>
             <TouchableOpacity
               style={styles.botaoSalvar}
               onPress={() => {
-                const callback = avisoModal.aoFechar;
+                const cb = avisoModal?.aoFechar;
                 setAvisoModal(null);
-                if (callback) callback();
+                if (cb) cb();
               }}
             >
               <Text style={styles.textoBotaoSalvar}>OK</Text>
             </TouchableOpacity>
           </View>
         </View>
-      )}
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F7F8FA",
-    padding: 25,
-  },
+  container: { flex: 1, backgroundColor: "#F7F8FA", padding: 24 },
   carregando: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#F7F8FA",
   },
-  textoCarregando: {
-    marginTop: 12,
-    color: "#666",
-  },
+  textoCarregando: { marginTop: 12, color: "#666" },
   topo: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 18,
-    gap: 10,
   },
-  topoDireita: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  titulo: {
-    fontSize: 27,
-    fontWeight: "bold",
-    color: "#E27B1D",
-  },
-  subtitulo: {
-    fontSize: 14,
-    color: "#666",
-    marginTop: 2,
-  },
-  pillStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    gap: 6,
-  },
-  pillOffline: {
-    backgroundColor: "#FFF3E6",
-    borderColor: "#E27B1D",
-  },
-  pillOnline: {
-    backgroundColor: "#EAF7EE",
-    borderColor: "#1E8449",
-  },
-  pontoStatus: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  pontoOffline: {
-    backgroundColor: "#D35400",
-  },
-  pontoOnline: {
-    backgroundColor: "#1E8449",
-  },
-  textoPillStatus: {
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  textoPillOffline: {
-    color: "#B45309",
-  },
-  textoPillOnline: {
-    color: "#1E8449",
-  },
-  voltar: {
-    color: "#E27B1D",
-    fontWeight: "bold",
-    fontSize: 15,
-  },
-  conteudo: {
-    flex: 1,
-  },
-  conteudoInterno: {
-    paddingBottom: 40,
-    maxWidth: 850,
+  titulo: { fontSize: 25, fontWeight: "bold", color: "#222" },
+  subtitulo: { fontSize: 13, color: "#666", marginTop: 2 },
+  voltar: { color: "#E27B1D", fontWeight: "bold", fontSize: 15 },
+  formulario: { flex: 1 },
+  formularioConteudo: {
+    paddingBottom: 48,
+    maxWidth: 900,
     width: "100%",
     alignSelf: "center",
   },
-  boasVindas: {
-    fontSize: 23,
-    fontWeight: "bold",
-    color: "#222",
-    marginBottom: 14,
-  },
-  cardStatusVisual: {
-    borderRadius: 12,
-    padding: 15,
-    marginBottom: 20,
-    borderWidth: 1.5,
-  },
-  cardStatusOffline: {
-    backgroundColor: "#FFF7ED",
-    borderColor: "#EA580C",
-  },
-  cardStatusOnline: {
-    backgroundColor: "#F0FDF4",
-    borderColor: "#16A34A",
-  },
-  cardStatusLinha: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  iconeStatus: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginTop: 1,
-  },
-  tituloStatusVisual: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#1F2937",
-  },
-  descricaoStatusVisual: {
-    fontSize: 13,
-    color: "#4B5563",
-    marginTop: 4,
-    lineHeight: 19,
-  },
   cardPaciente: {
     backgroundColor: "#FFF",
-    padding: 20,
+    padding: 18,
     borderRadius: 10,
     borderLeftWidth: 5,
     borderLeftColor: "#E27B1D",
-    marginBottom: 25,
+    marginBottom: 18,
   },
-  tituloCard: {
-    fontSize: 14,
-    color: "#777",
-    marginBottom: 8,
-  },
+  labelCard: { fontSize: 12, color: "#777", fontWeight: "600" },
   nomePaciente: {
     fontSize: 20,
     fontWeight: "bold",
     color: "#222",
+    marginTop: 4,
+    marginBottom: 4,
   },
-  detalhesPaciente: {
-    fontSize: 14,
-    color: "#666",
+  cpfPaciente: { fontSize: 13, color: "#555", marginTop: 3 },
+  profissionalTexto: {
+    fontSize: 13,
+    color: "#555",
     marginTop: 6,
+    fontWeight: "600",
   },
-  tituloSecao: {
-    fontSize: 20,
+  secao: {
+    fontSize: 19,
     fontWeight: "bold",
     color: "#333",
-    marginTop: 25,
-    marginBottom: 12,
-    paddingBottom: 9,
+    marginTop: 22,
+    marginBottom: 10,
+    paddingBottom: 6,
     borderBottomWidth: 1,
     borderBottomColor: "#E5E5E5",
   },
-  campo: {
-    marginBottom: 13,
-  },
   label: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: "#333",
-    marginBottom: 7,
-  },
-  linhaRotuloBotao: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  linkAcao: {
-    color: "#E27B1D",
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  seletorDropdownTrigger: {
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#DDD",
-    borderRadius: 8,
-    padding: 13,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  textoSeletor: {
-    fontSize: 14,
-    color: "#333",
-    flex: 1,
-    marginRight: 8,
-  },
-  setaDropdown: {
-    color: "#E27B1D",
-    fontWeight: "bold",
-    fontSize: 12,
-  },
-  caixaDropdown: {
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#DDD",
-    borderRadius: 8,
-    marginTop: 6,
-    padding: 10,
-  },
-  inputBusca: {
-    backgroundColor: "#F8F8F8",
-    borderWidth: 1,
-    borderColor: "#E2E2E2",
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 14,
-    color: "#222",
-    marginBottom: 8,
-  },
-  listaDropdown: {
-    maxHeight: 220,
-  },
-  itemDropdown: {
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
-  },
-  nomeItemDropdown: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#222",
-  },
-  detalheItemDropdown: {
-    fontSize: 12,
-    color: "#777",
-    marginTop: 2,
-  },
-  itemNaoEncontrado: {
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    backgroundColor: "#FFF7ED",
-    borderRadius: 8,
-    marginTop: 6,
-    borderWidth: 1,
-    borderColor: "#FDBA74",
-  },
-  textoNaoEncontrado: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#C2410C",
-  },
-  estadoLista: {
-    padding: 14,
-    alignItems: "center",
-    gap: 6,
-  },
-  textoSecundarioLista: {
-    fontSize: 13,
-    color: "#777",
-  },
-  painelDoseVia: {
-    backgroundColor: "#FFF8F2",
-    borderWidth: 1,
-    borderColor: "#F5DFC9",
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 8,
-    gap: 8,
-  },
-  tituloPainelDose: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#333",
-  },
-  linhaBotoesPainel: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  botaoInserirMed: {
-    backgroundColor: "#E27B1D",
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    flex: 1,
-    alignItems: "center",
-  },
-  textoBotaoInserirMed: {
-    color: "#FFF",
-    fontWeight: "bold",
-    fontSize: 13,
-  },
-  botaoLimparMed: {
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-  },
-  chipsContainer: {
-    marginTop: 8,
-    gap: 6,
-  },
-  chipItem: {
-    backgroundColor: "#FFF0E3",
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  chipTexto: {
-    fontSize: 13,
-    color: "#333",
-    flex: 1,
-    marginRight: 8,
-  },
-  chipRemover: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#C0392B",
+    marginTop: 12,
+    marginBottom: 6,
   },
   input: {
     backgroundColor: "#FFF",
     borderWidth: 1,
     borderColor: "#DDD",
     borderRadius: 8,
-    padding: 13,
+    padding: 12,
     fontSize: 14,
     color: "#222",
   },
-  inputMultiline: {
-    minHeight: 85,
-    textAlignVertical: "top",
+  textArea: { minHeight: 76, textAlignVertical: "top" },
+  linhaProtocolos: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
+  chipProtocolo: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#DDD",
+    backgroundColor: "#FFF",
   },
-  opcoes: {
+  chipProtocoloAtivo: {
+    backgroundColor: "#FFF3E6",
+    borderColor: "#E27B1D",
+  },
+  textoChipProtocolo: { fontSize: 13, fontWeight: "700", color: "#555" },
+  textoChipProtocoloAtivo: { color: "#E27B1D" },
+  gradeCores: {
     flexDirection: "row",
     flexWrap: "wrap",
+    gap: 10,
+  },
+  cardCor: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    minWidth: 118,
     gap: 8,
   },
-  opcao: {
-    paddingVertical: 11,
-    paddingHorizontal: 15,
+  bolinhaCor: {
+    width: 12,
+    height: 12,
+    borderRadius: 999,
+  },
+  textoCardCor: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  linhaTopoMed: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 12,
+  },
+  linkDropdown: { fontSize: 13, fontWeight: "700", color: "#E27B1D" },
+  seletorDropdown: {
     backgroundColor: "#FFF",
     borderWidth: 1,
     borderColor: "#DDD",
     borderRadius: 8,
+    padding: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
-  opcaoSelecionada: {
-    backgroundColor: "#FFF0E3",
+  textoSeletor: { fontSize: 14, color: "#333", flex: 1, marginRight: 8 },
+  listaDropdown: {
+    marginTop: 6,
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    borderRadius: 8,
+    padding: 8,
+  },
+  inputBuscaMed: {
+    borderWidth: 1,
+    borderColor: "#DDD",
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 13,
+    color: "#222",
+    marginBottom: 8,
+  },
+  textoSecundarioMed: { fontSize: 13, color: "#666", padding: 8 },
+  itemDropdown: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F2F2F2",
+  },
+  nomeMedItem: { fontSize: 14, fontWeight: "700", color: "#222" },
+  detalheMedItem: { fontSize: 12, color: "#666", marginTop: 2 },
+  botaoNovoMedLista: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: "#FFF3E6",
+    borderWidth: 1,
     borderColor: "#E27B1D",
   },
-  textoOpcao: {
-    color: "#555",
-    fontSize: 13,
+  textoNovoMedLista: { color: "#E27B1D", fontWeight: "700", fontSize: 13 },
+  boxConfigMed: {
+    marginTop: 10,
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    borderRadius: 8,
+    padding: 14,
   },
-  textoOpcaoSelecionada: {
-    color: "#E27B1D",
-    fontWeight: "bold",
+  nomeMedAtivo: { fontSize: 16, fontWeight: "bold", color: "#E27B1D" },
+  linhaUnidades: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipUnidade: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#DDD",
+    backgroundColor: "#FFF",
   },
+  chipUnidadeAtivo: { backgroundColor: "#FFF3E6", borderColor: "#E27B1D" },
+  textoChipUnidade: { fontSize: 13, color: "#555", fontWeight: "600" },
+  textoChipUnidadeAtivo: { color: "#E27B1D", fontWeight: "700" },
+  botaoAddMed: {
+    marginTop: 14,
+    backgroundColor: "#2C3E50",
+    padding: 12,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  textoAddMed: { color: "#FFF", fontWeight: "700", fontSize: 13 },
+  pillMed: {
+    marginTop: 10,
+    backgroundColor: "#FFF3E6",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  textoPillMed: { fontSize: 13, color: "#222", flex: 1, marginRight: 8 },
+  acaoRemover: { fontSize: 13, fontWeight: "700", color: "#C0392B" },
   botaoSalvar: {
     backgroundColor: "#E27B1D",
-    padding: 16,
+    padding: 15,
     borderRadius: 9,
     alignItems: "center",
     marginTop: 24,
   },
-  botaoDesabilitado: {
-    opacity: 0.6,
-  },
-  textoBotaoSalvar: {
-    color: "#FFF",
-    fontWeight: "bold",
-    fontSize: 15,
-  },
-  botaoCancelar: {
-    padding: 15,
-    alignItems: "center",
-    marginTop: 5,
-  },
-  textoCancelar: {
-    color: "#777",
-    fontWeight: "600",
-  },
-  modalFundo: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 10000,
-    elevation: 30,
-    backgroundColor: "rgba(0,0,0,0.55)",
+  textoBotaoSalvar: { color: "#FFF", fontWeight: "bold", fontSize: 15 },
+  botaoDesabilitado: { opacity: 0.6 },
+  fundoModal: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
@@ -1584,40 +1484,15 @@ const styles = StyleSheet.create({
     maxWidth: 460,
     backgroundColor: "#FFF",
     borderRadius: 14,
-    padding: 24,
-    overflow: "hidden",
+    padding: 22,
   },
-  faixaAviso: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 6,
-  },
-  faixaSucesso: {
-    backgroundColor: "#1E8449",
-  },
-  faixaAlerta: {
-    backgroundColor: "#E27B1D",
-  },
-  faixaErro: {
-    backgroundColor: "#C0392B",
-  },
-  modalTitulo: {
-    fontSize: 20,
+  tituloModal: {
+    fontSize: 19,
     fontWeight: "bold",
     color: "#222",
-    marginBottom: 8,
-  },
-  modalSubtitulo: {
-    fontSize: 13,
-    color: "#666",
-    marginBottom: 14,
-  },
-  modalMensagem: {
-    fontSize: 15,
-    color: "#444",
-    lineHeight: 22,
     marginBottom: 10,
   },
+  mensagemModal: { fontSize: 14, color: "#444", lineHeight: 20 },
+  botaoCancelarModal: { padding: 12, alignItems: "center", marginTop: 8 },
+  textoCancelarModal: { color: "#777", fontWeight: "600" },
 });

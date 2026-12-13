@@ -12,11 +12,11 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 
 import {
-  Prontuario,
-  buscarProntuarios,
   Pessoa,
+  Prontuario,
   buscarPessoas,
-} from "../../services/api_service";
+  buscarProntuarios,
+} from "../../services/medicalfield_service";
 
 type Props = {
   token: string;
@@ -28,22 +28,23 @@ export default function ProntuariosScreen({ token }: Props) {
   const [pesquisa, setPesquisa] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-  const [prontuarioSelecionado, setProntuarioSelecionado] =
-    useState<Prontuario | null>(null);
+  const [selecionado, setSelecionado] = useState<{
+    prontuario: Prontuario;
+    pessoa?: Pessoa;
+  } | null>(null);
 
-  // Busca prontuários e pessoas para relacionar os registros
   async function carregarDados() {
     try {
       setCarregando(true);
       setErro("");
 
-      const [dadosProntuarios, dadosPessoas] = await Promise.all([
+      const [listaProntuarios, listaPessoas] = await Promise.all([
         buscarProntuarios(token),
-        buscarPessoas(token),
+        buscarPessoas(token).catch(() => [] as Pessoa[]),
       ]);
 
-      setProntuarios(dadosProntuarios);
-      setPessoas(dadosPessoas);
+      setProntuarios(Array.isArray(listaProntuarios) ? listaProntuarios : []);
+      setPessoas(Array.isArray(listaPessoas) ? listaPessoas : []);
     } catch (error) {
       setErro(
         error instanceof Error
@@ -59,270 +60,230 @@ export default function ProntuariosScreen({ token }: Props) {
     carregarDados();
   }, [token]);
 
-  // Localiza a pessoa relacionada ao prontuário
-  function buscarNomePessoa(pessoaId: string) {
-    const pessoa = pessoas.find((item) => item.id === pessoaId);
+  const pessoaPorId = useMemo(() => {
+    const mapa = new Map<string, Pessoa>();
+    for (const p of pessoas) {
+      mapa.set(p.id, p);
+    }
+    return mapa;
+  }, [pessoas]);
 
-    return pessoa?.nome || "Pessoa não encontrada";
-  }
-
-  // Filtra os prontuários
   const prontuariosFiltrados = useMemo(() => {
     const termo = pesquisa.toLowerCase().trim();
-
     if (!termo) return prontuarios;
 
-    return prontuarios.filter((prontuario) => {
-      const nomePessoa = buscarNomePessoa(prontuario.pessoaId).toLowerCase();
+    return prontuarios.filter((pr) => {
+      const pessoa = pessoaPorId.get(pr.pessoaId);
+      const nome = pessoa?.nome?.toLowerCase() ?? "";
+      const cpf = pessoa?.cpf?.replace(/\D/g, "") ?? "";
+      const pesquisaCpf = termo.replace(/\D/g, "");
+      const tipo = pr.tipoSanguineo?.toLowerCase() ?? "";
+      const alergias = pr.alergias?.toLowerCase() ?? "";
+      const cronicas = pr.condicoesCronicas?.toLowerCase() ?? "";
 
       return (
-        nomePessoa.includes(termo) ||
-        prontuario.tipoSanguineo?.toLowerCase().includes(termo) ||
-        prontuario.alergias?.toLowerCase().includes(termo) ||
-        prontuario.condicoesCronicas?.toLowerCase().includes(termo)
+        nome.includes(termo) ||
+        (pesquisaCpf.length > 0 && cpf.includes(pesquisaCpf)) ||
+        tipo.includes(termo) ||
+        alergias.includes(termo) ||
+        cronicas.includes(termo)
       );
     });
-  }, [prontuarios, pessoas, pesquisa]);
+  }, [prontuarios, pessoaPorId, pesquisa]);
 
   return (
     <View style={styles.container}>
-      {/* Cabeçalho */}
       <View style={styles.cabecalho}>
-        <View>
-          <Text style={styles.titulo}>Prontuários</Text>
+        <View style={styles.cabecalhoTexto}>
+          <Text style={styles.titulo}>Prontuários médicos</Text>
           <Text style={styles.subtitulo}>
-            Consulte as informações clínicas registradas no sistema.
+            Consulte alergias, condições crónicas, uso contínuo e histórico clínico.
           </Text>
         </View>
 
         <View style={styles.contador}>
-          <Ionicons
-            name="document-text-outline"
-            size={20}
-            color="#7A0A96"
-          />
+          <Ionicons name="document-text-outline" size={26} color="#1D4ED8" />
           <Text style={styles.contadorTexto}>{prontuarios.length}</Text>
         </View>
       </View>
 
-      {/* Pesquisa */}
       <View style={styles.pesquisaContainer}>
-        <Ionicons name="search-outline" size={20} color="#777" />
-
+        <Ionicons name="search-outline" size={24} color="#4B5563" />
         <TextInput
           style={styles.inputPesquisa}
-          placeholder="Pesquisar por pessoa, tipo sanguíneo ou alergia..."
-          placeholderTextColor="#999"
+          placeholder="Pesquisar por paciente, CPF, tipo sanguíneo ou condição..."
+          placeholderTextColor="#6B7280"
           value={pesquisa}
           onChangeText={setPesquisa}
         />
-
         {pesquisa.length > 0 && (
           <TouchableOpacity onPress={() => setPesquisa("")}>
-            <Ionicons name="close-circle" size={20} color="#888" />
+            <Ionicons name="close-circle" size={24} color="#6B7280" />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Carregamento */}
       {carregando && (
         <View style={styles.estadoContainer}>
-          <ActivityIndicator size="large" color="#7A0A96" />
-          <Text style={styles.estadoTexto}>Carregando prontuários...</Text>
+          <ActivityIndicator size="large" color="#1E90FF" />
+          <Text style={styles.estadoTexto}>A carregar prontuários...</Text>
         </View>
       )}
 
-      {/* Erro */}
       {!carregando && erro !== "" && (
         <View style={styles.estadoContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={32}
-            color="#D64545"
-          />
+          <Ionicons name="alert-circle-outline" size={44} color="#DC2626" />
           <Text style={styles.erroTexto}>{erro}</Text>
-
-          <TouchableOpacity
-            style={styles.botaoTentar}
-            onPress={carregarDados}
-          >
+          <TouchableOpacity style={styles.botaoTentar} onPress={carregarDados}>
             <Text style={styles.botaoTentarTexto}>Tentar novamente</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Lista */}
-      {!carregando && erro === "" && (
-        <>
-          {prontuariosFiltrados.length === 0 ? (
-            <View style={styles.estadoContainer}>
-              <Ionicons
-                name="document-text-outline"
-                size={38}
-                color="#999"
-              />
-
-              <Text style={styles.vazioTitulo}>
-                {prontuarios.length === 0
-                  ? "Nenhum prontuário cadastrado"
-                  : "Nenhum resultado encontrado"}
-              </Text>
-
-              <Text style={styles.estadoTexto}>
-                {prontuarios.length === 0
-                  ? "Os prontuários registrados aparecerão aqui."
-                  : "Tente pesquisar usando outro termo."}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.tabelaContainer}>
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View>
-                  {/* Cabeçalho da tabela */}
-                  <View style={styles.linhaCabecalho}>
-                    <Text style={[styles.coluna, styles.colunaPessoa]}>
-                      Pessoa
-                    </Text>
-
-                    <Text style={[styles.coluna, styles.colunaSangue]}>
-                      Tipo sanguíneo
-                    </Text>
-
-                    <Text style={[styles.coluna, styles.colunaAlergias]}>
-                      Alergias
-                    </Text>
-
-                    <Text style={[styles.coluna, styles.colunaCondicoes]}>
-                      Condições crônicas
-                    </Text>
-
-                    <Text style={[styles.coluna, styles.colunaAcao]}>
-                      Ação
-                    </Text>
-                  </View>
-
-                  {/* Linhas da tabela */}
-                  {prontuariosFiltrados.map((prontuario) => (
-                    <View key={prontuario.id} style={styles.linha}>
-                      <Text
-                        style={[styles.celula, styles.colunaPessoa]}
-                        numberOfLines={1}
-                      >
-                        {buscarNomePessoa(prontuario.pessoaId)}
-                      </Text>
-
-                      <Text style={[styles.celula, styles.colunaSangue]}>
-                        {prontuario.tipoSanguineo || "Não informado"}
-                      </Text>
-
-                      <Text
-                        style={[styles.celula, styles.colunaAlergias]}
-                        numberOfLines={2}
-                      >
-                        {prontuario.alergias || "Não informado"}
-                      </Text>
-
-                      <Text
-                        style={[styles.celula, styles.colunaCondicoes]}
-                        numberOfLines={2}
-                      >
-                        {prontuario.condicoesCronicas || "Não informado"}
-                      </Text>
-
-                      <View
-                        style={[styles.colunaAcao, styles.acaoContainer]}
-                      >
-                        <TouchableOpacity
-                          style={styles.botaoDetalhes}
-                          onPress={() =>
-                            setProntuarioSelecionado(prontuario)
-                          }
-                        >
-                          <Ionicons
-                            name="eye-outline"
-                            size={17}
-                            color="#7A0A96"
-                          />
-                          <Text style={styles.botaoDetalhesTexto}>
-                            Visualizar
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </ScrollView>
-            </View>
-          )}
-        </>
+      {!carregando && erro === "" && prontuariosFiltrados.length === 0 && (
+        <View style={styles.estadoContainer}>
+          <Ionicons name="document-text-outline" size={52} color="#6B7280" />
+          <Text style={styles.vazioTitulo}>
+            {prontuarios.length === 0
+              ? "Nenhum prontuário cadastrado"
+              : "Nenhum prontuário encontrado"}
+          </Text>
+          <Text style={styles.estadoTexto}>
+            {prontuarios.length === 0
+              ? "Os prontuários registados aparecerão aqui."
+              : "Tente pesquisar por outro nome, CPF ou informação clínica."}
+          </Text>
+        </View>
       )}
 
-      {/* Modal de detalhes */}
+      {!carregando && erro === "" && prontuariosFiltrados.length > 0 && (
+        <View style={styles.tabelaContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator
+            contentContainerStyle={styles.tabelaScroll}
+          >
+            <View style={styles.tabelaInterna}>
+              <View style={styles.linhaCabecalho}>
+                <Text style={[styles.coluna, styles.colPaciente]}>Paciente</Text>
+                <Text style={[styles.coluna, styles.colTipo]}>Tipo Sang.</Text>
+                <Text style={[styles.coluna, styles.colAlergias]}>Alergias</Text>
+                <Text style={[styles.coluna, styles.colCronicas]}>
+                  Condições Crónicas
+                </Text>
+                <Text style={[styles.coluna, styles.colAcao]}>Ação</Text>
+              </View>
+
+              {prontuariosFiltrados.map((pr) => {
+                const pessoa = pessoaPorId.get(pr.pessoaId);
+                return (
+                  <View key={pr.id} style={styles.linha}>
+                    <Text
+                      style={[styles.celula, styles.colPaciente, styles.negrito]}
+                      numberOfLines={1}
+                    >
+                      {pessoa?.nome || `Pessoa #${pr.pessoaId}`}
+                    </Text>
+
+                    <Text style={[styles.celula, styles.colTipo, styles.negrito]}>
+                      {pr.tipoSanguineo || "—"}
+                    </Text>
+
+                    <Text
+                      style={[styles.celula, styles.colAlergias]}
+                      numberOfLines={1}
+                    >
+                      {pr.alergias || "Nenhuma informada"}
+                    </Text>
+
+                    <Text
+                      style={[styles.celula, styles.colCronicas]}
+                      numberOfLines={1}
+                    >
+                      {pr.condicoesCronicas || "Nenhuma informada"}
+                    </Text>
+
+                    <View style={[styles.colAcao, styles.acaoContainer]}>
+                      <TouchableOpacity
+                        style={styles.botaoDetalhes}
+                        onPress={() =>
+                          setSelecionado({ prontuario: pr, pessoa })
+                        }
+                      >
+                        <Ionicons
+                          name="eye-outline"
+                          size={20}
+                          color="#FFFFFF"
+                        />
+                        <Text style={styles.botaoDetalhesTexto}>Detalhes</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </View>
+      )}
+
       <Modal
-        visible={prontuarioSelecionado !== null}
+        visible={selecionado !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setProntuarioSelecionado(null)}
+        onRequestClose={() => setSelecionado(null)}
       >
         <View style={styles.modalFundo}>
           <View style={styles.modal}>
             <View style={styles.modalCabecalho}>
-              <View>
-                <Text style={styles.modalTitulo}>Dados do prontuário</Text>
+              <View style={styles.modalCabecalhoTexto}>
+                <Text style={styles.modalTitulo}>Prontuário completo</Text>
                 <Text style={styles.modalSubtitulo}>
-                  Informações clínicas da pessoa
+                  {selecionado?.pessoa?.nome ||
+                    `Prontuário #${selecionado?.prontuario.id ?? ""}`}
                 </Text>
               </View>
-
-              <TouchableOpacity
-                onPress={() => setProntuarioSelecionado(null)}
-              >
-                <Ionicons name="close" size={25} color="#555" />
+              <TouchableOpacity onPress={() => setSelecionado(null)}>
+                <Ionicons name="close" size={30} color="#374151" />
               </TouchableOpacity>
             </View>
 
-            {prontuarioSelecionado && (
-              <ScrollView style={styles.modalConteudo}>
-                <Detalhe
-                  label="Pessoa"
-                  valor={buscarNomePessoa(prontuarioSelecionado.pessoaId)}
+            {selecionado && (
+              <ScrollView style={styles.modalScroll}>
+                <ItemDetalhe
+                  label="Paciente"
+                  valor={selecionado.pessoa?.nome}
                 />
-
-                <Detalhe
+                <ItemDetalhe label="CPF" valor={selecionado.pessoa?.cpf} />
+                <ItemDetalhe
                   label="Tipo sanguíneo"
-                  valor={prontuarioSelecionado.tipoSanguineo}
+                  valor={selecionado.prontuario.tipoSanguineo}
                 />
-
-                <Detalhe
+                <ItemDetalhe
                   label="Alergias"
-                  valor={prontuarioSelecionado.alergias}
+                  valor={selecionado.prontuario.alergias}
                 />
-
-                <Detalhe
-                  label="Condições crônicas"
-                  valor={prontuarioSelecionado.condicoesCronicas}
+                <ItemDetalhe
+                  label="Condições crónicas"
+                  valor={selecionado.prontuario.condicoesCronicas}
                 />
-
-                <Detalhe
-                  label="Uso contínuo de medicamentos"
-                  valor={prontuarioSelecionado.usoContinuo}
+                <ItemDetalhe
+                  label="Medicamentos de uso contínuo"
+                  valor={selecionado.prontuario.usoContinuo}
                 />
-
-                <Detalhe
-                  label="Observações"
-                  valor={prontuarioSelecionado.observacoes}
+                <ItemDetalhe
+                  label="Observações clínicas"
+                  valor={selecionado.prontuario.observacoes}
                 />
-
-                <Detalhe
-                  label="Identificador do prontuário"
-                  valor={prontuarioSelecionado.id}
+                <ItemDetalhe
+                  label="ID do prontuário"
+                  valor={selecionado.prontuario.id}
                 />
               </ScrollView>
             )}
 
             <TouchableOpacity
               style={styles.botaoFechar}
-              onPress={() => setProntuarioSelecionado(null)}
+              onPress={() => setSelecionado(null)}
             >
               <Text style={styles.botaoFecharTexto}>Fechar</Text>
             </TouchableOpacity>
@@ -333,8 +294,7 @@ export default function ProntuariosScreen({ token }: Props) {
   );
 }
 
-// Componente para apresentar cada informação no modal
-function Detalhe({
+function ItemDetalhe({
   label,
   valor,
 }: {
@@ -344,225 +304,200 @@ function Detalhe({
   return (
     <View style={styles.detalheItem}>
       <Text style={styles.detalheLabel}>{label}</Text>
-      <Text style={styles.detalheValor}>
-        {valor || "Não informado"}
-      </Text>
+      <Text style={styles.detalheValor}>{valor || "Não informado"}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 28,
-    backgroundColor: "#F7F7F9",
-  },
-  cabecalho: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 24,
-  },
+  container: { flex: 1, padding: 32, backgroundColor: "#F4F7FB" },
+  cabecalho: { alignItems: "center", marginBottom: 28, gap: 16 },
+  cabecalhoTexto: { alignItems: "center" },
   titulo: {
-    fontSize: 25,
-    fontWeight: "700",
-    color: "#222",
+    fontSize: 34,
+    fontWeight: "800",
+    color: "#111827",
+    textAlign: "center",
   },
   subtitulo: {
-    fontSize: 14,
-    color: "#777",
-    marginTop: 6,
+    fontSize: 17,
+    color: "#4B5563",
+    marginTop: 8,
+    textAlign: "center",
   },
   contador: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    backgroundColor: "#F1E7F4",
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 10,
+    gap: 10,
+    backgroundColor: "#DBEAFE",
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 12,
   },
-  contadorTexto: {
-    color: "#7A0A96",
-    fontSize: 16,
-    fontWeight: "700",
-  },
+  contadorTexto: { color: "#1D4ED8", fontSize: 24, fontWeight: "800" },
   pesquisaContainer: {
-    height: 48,
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#E5E5E5",
-    borderRadius: 9,
-    paddingHorizontal: 14,
+    height: 58,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.5,
+    borderColor: "#CBD5E1",
+    borderRadius: 12,
+    paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginBottom: 22,
+    gap: 12,
+    marginBottom: 26,
   },
   inputPesquisa: {
     flex: 1,
     height: "100%",
     outlineStyle: "none" as any,
-    color: "#333",
-    fontSize: 14,
+    color: "#111827",
+    fontSize: 17,
   },
   estadoContainer: {
     flex: 1,
-    minHeight: 220,
+    minHeight: 240,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: 14,
     padding: 25,
   },
-  estadoTexto: {
-    color: "#888",
-    fontSize: 14,
-    textAlign: "center",
-  },
+  estadoTexto: { color: "#4B5563", fontSize: 17, textAlign: "center" },
   erroTexto: {
-    color: "#D64545",
-    fontSize: 14,
+    color: "#DC2626",
+    fontSize: 17,
+    fontWeight: "600",
     textAlign: "center",
   },
   vazioTitulo: {
-    color: "#444",
-    fontSize: 17,
-    fontWeight: "600",
+    color: "#111827",
+    fontSize: 22,
+    fontWeight: "700",
+    textAlign: "center",
   },
   botaoTentar: {
-    backgroundColor: "#7A0A96",
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 7,
-    marginTop: 5,
-  },
-  botaoTentarTexto: {
-    color: "#FFF",
-    fontWeight: "600",
-  },
-  tabelaContainer: {
-    backgroundColor: "#FFF",
+    backgroundColor: "#1E90FF",
+    paddingHorizontal: 24,
+    paddingVertical: 14,
     borderRadius: 10,
+    marginTop: 6,
+  },
+  botaoTentarTexto: { color: "#FFFFFF", fontWeight: "700", fontSize: 16 },
+  tabelaContainer: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#EAEAEA",
+    borderColor: "#D1D5DB",
     overflow: "hidden",
   },
+  tabelaScroll: { flexGrow: 1 },
+  tabelaInterna: { flex: 1, minWidth: 970 },
   linhaCabecalho: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F1F1F4",
-    minHeight: 48,
+    backgroundColor: "#EEF2F7",
+    minHeight: 58,
   },
   linha: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 62,
+    minHeight: 76,
     borderTopWidth: 1,
-    borderTopColor: "#EEEEEE",
+    borderTopColor: "#EDF0F3",
   },
   coluna: {
-    color: "#555",
-    fontSize: 12,
-    fontWeight: "700",
+    color: "#374151",
+    fontSize: 14,
+    fontWeight: "800",
     paddingHorizontal: 13,
+    textAlign: "center",
+    textTransform: "uppercase",
   },
   celula: {
-    color: "#444",
-    fontSize: 13,
+    color: "#1F2937",
+    fontSize: 16,
     paddingHorizontal: 13,
+    textAlign: "center",
   },
-  colunaPessoa: {
-    width: 200,
-  },
-  colunaSangue: {
-    width: 130,
-  },
-  colunaAlergias: {
-    width: 190,
-  },
-  colunaCondicoes: {
-    width: 210,
-  },
-  colunaAcao: {
-    width: 125,
-  },
-  acaoContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  negrito: { fontWeight: "700", color: "#111827" },
+  colPaciente: { flex: 1, minWidth: 220 },
+  colTipo: { flex: 1, minWidth: 130 },
+  colAlergias: { flex: 1, minWidth: 230 },
+  colCronicas: { flex: 1, minWidth: 240 },
+  colAcao: { flex: 1, minWidth: 150 },
+  acaoContainer: { alignItems: "center", justifyContent: "center" },
   botaoDetalhes: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: "#F1E7F4",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 6,
+    gap: 7,
+    backgroundColor: "#1D63ED",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
   },
-  botaoDetalhesTexto: {
-    color: "#7A0A96",
-    fontSize: 12,
-    fontWeight: "600",
-  },
+  botaoDetalhesTexto: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   modalFundo: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
   },
   modal: {
     width: "100%",
-    maxWidth: 520,
-    maxHeight: "85%",
-    backgroundColor: "#FFF",
-    borderRadius: 12,
-    padding: 25,
+    maxWidth: 620,
+    maxHeight: "88%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+    padding: 28,
   },
+  modalScroll: { maxHeight: 460 },
   modalCabecalho: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 22,
+    gap: 12,
   },
+  modalCabecalhoTexto: { flex: 1, alignItems: "center" },
   modalTitulo: {
-    color: "#222",
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 25,
+    fontWeight: "800",
+    color: "#111827",
+    textAlign: "center",
   },
   modalSubtitulo: {
-    color: "#888",
-    fontSize: 13,
-    marginTop: 5,
-  },
-  modalConteudo: {
-    flexGrow: 0,
+    fontSize: 16,
+    color: "#4B5563",
+    marginTop: 6,
+    textAlign: "center",
   },
   detalheItem: {
     borderBottomWidth: 1,
-    borderBottomColor: "#EEEEEE",
-    paddingBottom: 10,
-    marginBottom: 13,
+    borderBottomColor: "#EDF0F3",
+    paddingVertical: 14,
+    alignItems: "center",
   },
   detalheLabel: {
-    color: "#888",
-    fontSize: 12,
-    marginBottom: 4,
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#6B7280",
+    marginBottom: 5,
+    textAlign: "center",
+    textTransform: "uppercase",
   },
   detalheValor: {
-    color: "#333",
-    fontSize: 14,
-    fontWeight: "500",
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#111827",
+    textAlign: "center",
   },
   botaoFechar: {
-    backgroundColor: "#7A0A96",
-    borderRadius: 7,
-    padding: 12,
+    backgroundColor: "#1E90FF",
+    borderRadius: 10,
+    paddingVertical: 15,
     alignItems: "center",
-    marginTop: 20,
+    marginTop: 22,
   },
-  botaoFecharTexto: {
-    color: "#FFF",
-    fontWeight: "600",
-  },
+  botaoFecharTexto: { color: "#FFFFFF", fontWeight: "700", fontSize: 17 },
 });

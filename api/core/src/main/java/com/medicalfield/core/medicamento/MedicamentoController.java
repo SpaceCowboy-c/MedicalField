@@ -1,24 +1,32 @@
 package com.medicalfield.core.medicamento;
 
+import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-// @RestController: esta classe recebe requisições HTTP e responde em JSON
 @RestController
 public class MedicamentoController {
 
-    // O Controller só conhece o Repository, nunca escreve SQL
     private final MedicamentoRepository repo;
 
-    // O Spring entrega o repository pronto (injeção de dependência)
     public MedicamentoController(MedicamentoRepository repo) {
         this.repo = repo;
     }
 
-    // GET /medicamento: lista os medicamentos não excluídos, em ordem alfabética
     @GetMapping("/medicamento")
     public List<Medicamento> listar() {
         return repo.findByDeletadoEmIsNullOrderByNome();
+    }
+
+    @PostMapping("/medicamento")
+    public ResponseEntity<Medicamento> criar(@RequestBody Medicamento medicamento) {
+        Medicamento novo = medicamento.comMetadadosSync(1, OffsetDateTime.now());
+        Medicamento salvo = repo.save(novo);
+        return ResponseEntity.status(HttpStatus.CREATED).body(salvo);
     }
 }
