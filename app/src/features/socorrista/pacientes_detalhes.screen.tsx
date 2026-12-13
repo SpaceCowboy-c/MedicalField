@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   View,
@@ -62,6 +63,7 @@ function gerarIdSeguro(): string {
   if (typeof Crypto.randomUUID === "function") {
     return Crypto.randomUUID();
   }
+
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
     const v = c === "x" ? r : (r & 0x3) | 0x8;
@@ -71,14 +73,18 @@ function gerarIdSeguro(): string {
 
 function parseUsoContinuo(raw?: string | null): ItemUsoContinuo[] {
   if (!raw?.trim()) return [];
+
   try {
     const parsed = JSON.parse(raw);
+
     if (Array.isArray(parsed)) {
       return parsed
         .map((item) => ({
           nome: String(item?.nome ?? "").trim(),
           dose: item?.dose ? String(item.dose).trim() : "",
-          frequencia: item?.frequencia ? String(item.frequencia).trim() : "",
+          frequencia: item?.frequencia
+            ? String(item.frequencia).trim()
+            : "",
         }))
         .filter((item) => item.nome.length > 0);
     }
@@ -89,13 +95,17 @@ function parseUsoContinuo(raw?: string | null): ItemUsoContinuo[] {
       .filter(Boolean)
       .map((nome) => ({ nome, dose: "", frequencia: "" }));
   }
+
   return [];
 }
 
 function formatarDataHora(iso?: string | null): string {
   if (!iso) return "-";
+
   const d = new Date(iso);
+
   if (Number.isNaN(d.getTime())) return iso;
+
   return d.toLocaleString("pt-BR");
 }
 
@@ -104,17 +114,22 @@ function formatarMedicamentosAdministrados(
   mapaNomes: Map<number, string>
 ): string {
   const raw = at.medicamentosAdministrados ?? at.medicamentos;
+
   if (!raw) return "Nenhum informado";
 
   let lista: Array<Record<string, unknown>> = [];
+
   if (Array.isArray(raw)) {
     lista = raw as Array<Record<string, unknown>>;
   } else if (typeof raw === "string") {
     const texto = raw.trim();
+
     if (!texto) return "Nenhum informado";
+
     if (texto.startsWith("[")) {
       try {
         const parsed = JSON.parse(texto);
+
         if (Array.isArray(parsed)) {
           lista = parsed;
         } else {
@@ -135,12 +150,20 @@ function formatarMedicamentosAdministrados(
   return lista
     .map((m) => {
       const medIdNum = Number(m?.medicamento_id ?? m?.medicamentoId);
+
       const nomeMed =
         (!Number.isNaN(medIdNum) && mapaNomes.get(medIdNum)) ||
         (typeof m?.nome === "string" && m.nome) ||
-        (!Number.isNaN(medIdNum) ? `Medicamento #${medIdNum}` : "Medicamento");
-      const dose = m?.dose ? `${m.dose} ${m?.unidade ?? ""}`.trim() : "";
+        (!Number.isNaN(medIdNum)
+          ? `Medicamento #${medIdNum}`
+          : "Medicamento");
+
+      const dose = m?.dose
+        ? `${m.dose} ${m?.unidade ?? ""}`.trim()
+        : "";
+
       const via = m?.via ? `via ${m.via}` : "";
+
       return [nomeMed, dose, via].filter(Boolean).join(" • ");
     })
     .join(" | ");
@@ -160,6 +183,7 @@ export default function PacienteDetalhesScreen({
   const [prontuario, setProntuario] = useState<Prontuario | null>(null);
   const [prontuarioLocal, setProntuarioLocal] =
     useState<ProntuarioLocal | null>(null);
+
   const [atendimentos, setAtendimentos] = useState<AtendimentoExibicao[]>([]);
   const [itensUsoContinuo, setItensUsoContinuo] = useState<ItemUsoContinuo[]>(
     []
@@ -181,12 +205,14 @@ export default function PacienteDetalhesScreen({
   const [modalEmailAtendimentoId, setModalEmailAtendimentoId] = useState<
     string | null
   >(null);
+
   const [emailDestino, setEmailDestino] = useState(paciente.email || "");
   const [enviandoEmail, setEnviandoEmail] = useState(false);
 
   async function carregarMedicamentosDisponiveis() {
     try {
       const locais = await buscarMedicamentosLocais();
+
       let combinados: Medicamento[] = locais.map((m) => ({
         id: m.id,
         nome: m.nome,
@@ -199,10 +225,13 @@ export default function PacienteDetalhesScreen({
       if (!modoOffline && token) {
         try {
           const remotos = await buscarMedicamentos(token);
+
           if (Array.isArray(remotos)) {
             const mapa = new Map<number, Medicamento>();
+
             for (const r of remotos) {
               mapa.set(r.id, r);
+
               await salvarMedicamentoLocal(
                 {
                   id: r.id,
@@ -215,9 +244,11 @@ export default function PacienteDetalhesScreen({
                 1
               ).catch(() => {});
             }
+
             for (const c of combinados) {
               if (!mapa.has(c.id)) mapa.set(c.id, c);
             }
+
             combinados = Array.from(mapa.values());
           }
         } catch {}
@@ -236,6 +267,7 @@ export default function PacienteDetalhesScreen({
       setProntuarioLocal(localPr);
 
       let prontuarioAtual: Prontuario | null = null;
+
       if (localPr) {
         prontuarioAtual = {
           id: localPr.id,
@@ -250,20 +282,30 @@ export default function PacienteDetalhesScreen({
       }
 
       const idsProntuario = new Set<string>();
-      if (localPr?.id) idsProntuario.add(localPr.id);
+
+      if (localPr?.id) {
+        idsProntuario.add(localPr.id);
+      }
 
       const todosLocais = await buscarAtendimentosLocais();
       const mapa = new Map<string, AtendimentoExibicao>();
 
       for (const item of todosLocais) {
         const d = (item.dados || {}) as Record<string, any>;
+
         const pertenceAoPaciente =
-          idsProntuario.has(item.prontuarioId) || d.pessoaId === paciente.id;
+          idsProntuario.has(item.prontuarioId) ||
+          d.pessoaId === paciente.id;
 
         if (!pertenceAoPaciente) continue;
 
-        if (item.prontuarioId) idsProntuario.add(item.prontuarioId);
-        if (d.prontuarioId) idsProntuario.add(String(d.prontuarioId));
+        if (item.prontuarioId) {
+          idsProntuario.add(item.prontuarioId);
+        }
+
+        if (d.prontuarioId) {
+          idsProntuario.add(String(d.prontuarioId));
+        }
 
         mapa.set(item.id, {
           id: item.id,
@@ -297,12 +339,14 @@ export default function PacienteDetalhesScreen({
       if (!modoOffline && token) {
         try {
           const todosPr = await buscarProntuarios(token);
+
           const prApi =
             todosPr.find((p) => p.pessoaId === paciente.id) ?? null;
 
           if (prApi) {
             prontuarioAtual = prApi;
             idsProntuario.add(prApi.id);
+
             await salvarProntuario(
               {
                 id: prApi.id,
@@ -326,14 +370,17 @@ export default function PacienteDetalhesScreen({
 
         try {
           const todosAtApi = await buscarAtendimentos(token);
+
           for (const a of todosAtApi) {
             const extra = a as AtendimentoExibicao & { pessoaId?: string };
+
             const bateProntuario = idsProntuario.has(a.prontuarioId);
             const batePessoa = extra.pessoaId === paciente.id;
 
             if (!bateProntuario && !batePessoa) continue;
 
             const local = mapa.get(a.id);
+
             const medsApi =
               Array.isArray(a.medicamentos) && a.medicamentos.length > 0
                 ? a.medicamentos
@@ -358,9 +405,20 @@ export default function PacienteDetalhesScreen({
         }
       }
 
+      // Organiza os atendimentos do mais recente para o mais antigo.
+      const listaAtendimentos = Array.from(mapa.values());
+
+      listaAtendimentos.sort((a, b) => {
+        const ta = new Date(a.dataHora || 0).getTime();
+        const tb = new Date(b.dataHora || 0).getTime();
+
+        return tb - ta;
+      });
+
       setProntuario(prontuarioAtual);
       setItensUsoContinuo(parseUsoContinuo(prontuarioAtual?.usoContinuo));
-      setAtendimentos(Array.from(mapa.values()));
+      setAtendimentos(listaAtendimentos);
+
       await carregarMedicamentosDisponiveis();
     } finally {
       setCarregando(false);
@@ -448,6 +506,7 @@ export default function PacienteDetalhesScreen({
             observacoes: prontuarioAtualizado.observacoes ?? null,
             atualizadoEm: agora,
           };
+
           if (prontuario?.id) {
             try {
               await atualizarProntuario(
@@ -461,6 +520,7 @@ export default function PacienteDetalhesScreen({
           } else {
             await criarProntuario(token, payloadPr);
           }
+
           await salvarProntuario(prontuarioAtualizado, 1);
           prontuarioAtualizado.sincronizado = 1;
         } catch {}
@@ -468,6 +528,7 @@ export default function PacienteDetalhesScreen({
 
       setItensUsoContinuo(atualizados);
       setProntuarioLocal(prontuarioAtualizado);
+
       setProntuario({
         id: prontuarioAtualizado.id,
         pessoaId: prontuarioAtualizado.pessoaId,
@@ -485,7 +546,16 @@ export default function PacienteDetalhesScreen({
       setDoseMed("");
       setFrequenciaMed("");
       setModalMedicamento(false);
+
+      // Atualiza o catálogo depois de salvar o medicamento.
       await carregarMedicamentosDisponiveis();
+    } catch (erro) {
+      Alert.alert(
+        "Erro ao salvar",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o medicamento."
+      );
     } finally {
       setSalvandoMed(false);
     }
@@ -520,7 +590,9 @@ export default function PacienteDetalhesScreen({
       };
 
       await salvarProntuario(prontuarioParaSalvar, 0);
+
       setProntuarioLocal(prontuarioParaSalvar);
+
       setProntuario({
         id: prontuarioParaSalvar.id,
         pessoaId: prontuarioParaSalvar.pessoaId,
@@ -548,9 +620,11 @@ export default function PacienteDetalhesScreen({
           };
 
           const existentes = await buscarProntuarios(token);
+
           const existe = existentes.some(
             (p) => p.id === prontuarioParaSalvar.id
           );
+
           if (existe) {
             await atualizarProntuario(
               token,
@@ -562,7 +636,9 @@ export default function PacienteDetalhesScreen({
           }
 
           await salvarProntuario(prontuarioParaSalvar, 1);
+
           sincronizadoAgora = true;
+
           setProntuarioLocal({
             ...prontuarioParaSalvar,
             sincronizado: 1,
@@ -624,6 +700,7 @@ export default function PacienteDetalhesScreen({
 
       if (!novaAba) {
         URL.revokeObjectURL(url);
+
         throw new Error(
           "O navegador bloqueou a abertura do PDF. Permita pop-ups para este site."
         );
@@ -635,7 +712,9 @@ export default function PacienteDetalhesScreen({
     } catch (erro) {
       Alert.alert(
         "Erro ao abrir PDF",
-        erro instanceof Error ? erro.message : "Não foi possível abrir a ficha."
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível abrir a ficha."
       );
     } finally {
       setAcaoDocumentoId(null);
@@ -650,7 +729,9 @@ export default function PacienteDetalhesScreen({
   async function handleConfirmarEnvioEmail() {
     if (!modalEmailAtendimentoId) return;
 
-    const atAlvo = atendimentos.find((a) => a.id === modalEmailAtendimentoId);
+    const atAlvo = atendimentos.find(
+      (a) => a.id === modalEmailAtendimentoId
+    );
 
     const enviarLocal = () => {
       enviarEmailOfflineWeb(emailDestino || paciente.email || "", {
@@ -671,12 +752,15 @@ export default function PacienteDetalhesScreen({
 
     try {
       setEnviandoEmail(true);
+
       const res = await enviarFichaPorEmail(
         token,
         modalEmailAtendimentoId,
         emailDestino
       );
+
       setModalEmailAtendimentoId(null);
+
       Alert.alert(
         "Solicitação enviada",
         `Enviado para ${res.destinatario} (enviado=${String(
@@ -718,7 +802,9 @@ export default function PacienteDetalhesScreen({
   }
 
   const prontuarioEnviado = prontuarioLocal?.sincronizado === 1;
+
   const mapaNomesMedicamentos = new Map<number, string>();
+
   for (const m of catalogoMedicamentos) {
     mapaNomesMedicamentos.set(m.id, m.nome);
   }
@@ -741,7 +827,9 @@ export default function PacienteDetalhesScreen({
             <Text
               style={[
                 styles.textoBadgeRede,
-                modoOffline ? styles.textoBadgeOffline : styles.textoBadgeOnline,
+                modoOffline
+                  ? styles.textoBadgeOffline
+                  : styles.textoBadgeOnline,
               ]}
             >
               {modoOffline ? "OFFLINE" : "ONLINE"}
@@ -761,18 +849,23 @@ export default function PacienteDetalhesScreen({
       >
         <View style={styles.cardPaciente}>
           <Text style={styles.nomePaciente}>{paciente.nome}</Text>
+
           <Text style={styles.infoPaciente}>
             CPF: {paciente.cpf || "Não informado"}
           </Text>
+
           <Text style={styles.infoPaciente}>
             Nascimento: {paciente.dataNascimento || "Não informado"}
           </Text>
+
           <Text style={styles.infoPaciente}>
             Sexo: {paciente.sexo || "Não informado"}
           </Text>
+
           <Text style={styles.infoPaciente}>
             Telefone: {paciente.telefone || "Não informado"}
           </Text>
+
           <Text style={styles.infoPaciente}>
             E-mail: {paciente.email || "Não informado"}
           </Text>
@@ -787,7 +880,10 @@ export default function PacienteDetalhesScreen({
           </Text>
         </TouchableOpacity>
 
-        <Text style={styles.tituloSecao}>Medicamentos de uso contínuo</Text>
+        <Text style={styles.tituloSecao}>
+          Medicamentos de uso contínuo
+        </Text>
+
         <View style={styles.cardSecao}>
           {itensUsoContinuo.length === 0 ? (
             <Text style={styles.valorCampo}>
@@ -816,7 +912,9 @@ export default function PacienteDetalhesScreen({
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.tituloSecao}>Histórico de atendimentos</Text>
+        <Text style={styles.tituloSecao}>
+          Histórico de atendimentos
+        </Text>
 
         {atendimentos.length === 0 ? (
           <View style={styles.cardSecao}>
@@ -847,6 +945,7 @@ export default function PacienteDetalhesScreen({
                 <Text style={styles.tituloAtendimento}>
                   Atendimento {atendimentos.length - index}
                 </Text>
+
                 <Text style={styles.dataAtendimento}>
                   {formatarDataHora(at.dataHora)}
                 </Text>
@@ -861,7 +960,9 @@ export default function PacienteDetalhesScreen({
                     disabled={acaoDocumentoId === at.id}
                   >
                     <Text style={styles.textoBotaoPdf}>
-                      {acaoDocumentoId === at.id ? "Gerando..." : "Baixar PDF"}
+                      {acaoDocumentoId === at.id
+                        ? "Gerando..."
+                        : "Baixar PDF"}
                     </Text>
                   </TouchableOpacity>
 
@@ -869,7 +970,9 @@ export default function PacienteDetalhesScreen({
                     style={styles.botaoEmail}
                     onPress={() => abrirModalEmail(at.id)}
                   >
-                    <Text style={styles.textoBotaoEmail}>Enviar por e-mail</Text>
+                    <Text style={styles.textoBotaoEmail}>
+                      Enviar por e-mail
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -886,12 +989,16 @@ export default function PacienteDetalhesScreen({
                 <Text style={styles.rotuloCampo}>Pressão arterial</Text>
                 <Text style={styles.valorCampo}>{pa}</Text>
 
-                <Text style={styles.rotuloCampo}>Frequência cardíaca</Text>
+                <Text style={styles.rotuloCampo}>
+                  Frequência cardíaca
+                </Text>
                 <Text style={styles.valorCampo}>
                   {at.freqCardiaca ?? "Não informado"}
                 </Text>
 
-                <Text style={styles.rotuloCampo}>Frequência respiratória</Text>
+                <Text style={styles.rotuloCampo}>
+                  Frequência respiratória
+                </Text>
                 <Text style={styles.valorCampo}>
                   {at.freqRespiratoria ?? "Não informado"}
                 </Text>
@@ -911,15 +1018,21 @@ export default function PacienteDetalhesScreen({
                   {at.glicemia ?? "Não informado"}
                 </Text>
 
-                <Text style={styles.rotuloCampo}>Escala de Glasgow</Text>
+                <Text style={styles.rotuloCampo}>
+                  Escala de Glasgow
+                </Text>
                 <Text style={styles.valorCampo}>{glasgow}</Text>
 
-                <Text style={styles.rotuloCampo}>Protocolo de triagem</Text>
+                <Text style={styles.rotuloCampo}>
+                  Protocolo de triagem
+                </Text>
                 <Text style={styles.valorCampo}>
                   {at.triagemProtocolo || "Não informado"}
                 </Text>
 
-                <Text style={styles.rotuloCampo}>Classificação de risco</Text>
+                <Text style={styles.rotuloCampo}>
+                  Classificação de risco
+                </Text>
                 <Text style={styles.valorCampo}>
                   {at.triagemClassificacao || "Não informado"}
                 </Text>
@@ -928,7 +1041,10 @@ export default function PacienteDetalhesScreen({
                   Medicamentos administrados
                 </Text>
                 <Text style={styles.valorCampo}>
-                  {formatarMedicamentosAdministrados(at, mapaNomesMedicamentos)}
+                  {formatarMedicamentosAdministrados(
+                    at,
+                    mapaNomesMedicamentos
+                  )}
                 </Text>
 
                 <Text style={styles.rotuloCampo}>Procedimentos</Text>
@@ -979,13 +1095,16 @@ export default function PacienteDetalhesScreen({
             contentContainerStyle={styles.modal}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.tituloModal}>Adicionar medicamento</Text>
+            <Text style={styles.tituloModal}>
+              Adicionar medicamento
+            </Text>
 
             {catalogoMedicamentos.length > 0 && (
               <View style={styles.blocoCatalogoModal}>
                 <Text style={styles.labelModal}>
                   Selecionar existente (ou preencha abaixo para cadastrar novo)
                 </Text>
+
                 <ScrollView
                   style={styles.listaCatalogoModal}
                   nestedScrollEnabled
@@ -996,7 +1115,10 @@ export default function PacienteDetalhesScreen({
                       style={styles.itemCatalogoModal}
                       onPress={() => selecionarMedicamentoDoBanco(med)}
                     >
-                      <Text style={styles.nomeCatalogoModal}>{med.nome}</Text>
+                      <Text style={styles.nomeCatalogoModal}>
+                        {med.nome}
+                      </Text>
+
                       {(med.principioAtivo || med.apresentacao) && (
                         <Text style={styles.detalheCatalogoModal}>
                           {[med.principioAtivo, med.apresentacao]
@@ -1010,7 +1132,10 @@ export default function PacienteDetalhesScreen({
               </View>
             )}
 
-            <Text style={styles.labelModal}>Nome do medicamento *</Text>
+            <Text style={styles.labelModal}>
+              Nome do medicamento *
+            </Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: Losartana"
@@ -1020,6 +1145,7 @@ export default function PacienteDetalhesScreen({
             />
 
             <Text style={styles.labelModal}>Princípio ativo</Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: Losartana potássica"
@@ -1028,7 +1154,10 @@ export default function PacienteDetalhesScreen({
               onChangeText={setPrincipioAtivo}
             />
 
-            <Text style={styles.labelModal}>Apresentação / Miligramagem</Text>
+            <Text style={styles.labelModal}>
+              Apresentação / Miligramagem
+            </Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: 50 mg"
@@ -1038,6 +1167,7 @@ export default function PacienteDetalhesScreen({
             />
 
             <Text style={styles.labelModal}>Dose</Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: 1 comprimido"
@@ -1047,6 +1177,7 @@ export default function PacienteDetalhesScreen({
             />
 
             <Text style={styles.labelModal}>Frequência</Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: 1x ao dia"
@@ -1073,7 +1204,9 @@ export default function PacienteDetalhesScreen({
               onPress={() => setModalMedicamento(false)}
               disabled={salvandoMed}
             >
-              <Text style={styles.textoCancelarModal}>Cancelar</Text>
+              <Text style={styles.textoCancelarModal}>
+                Cancelar
+              </Text>
             </TouchableOpacity>
           </ScrollView>
         </View>
@@ -1087,8 +1220,12 @@ export default function PacienteDetalhesScreen({
       >
         <View style={styles.fundoModal}>
           <View style={styles.modal}>
-            <Text style={styles.tituloModal}>Enviar ficha por e-mail</Text>
+            <Text style={styles.tituloModal}>
+              Enviar ficha por e-mail
+            </Text>
+
             <Text style={styles.labelModal}>E-mail de destino</Text>
+
             <TextInput
               style={styles.inputModal}
               placeholder="Ex.: paciente@email.com"
@@ -1117,7 +1254,9 @@ export default function PacienteDetalhesScreen({
               onPress={() => setModalEmailAtendimentoId(null)}
               disabled={enviandoEmail}
             >
-              <Text style={styles.textoCancelarModal}>Cancelar</Text>
+              <Text style={styles.textoCancelarModal}>
+                Cancelar
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1127,42 +1266,96 @@ export default function PacienteDetalhesScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F7F8FA", padding: 24 },
+  container: {
+    flex: 1,
+    backgroundColor: "#F7F8FA",
+    padding: 24,
+  },
+
   carregando: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#F7F8FA",
   },
-  textoCarregando: { marginTop: 12, color: "#666" },
+
+  textoCarregando: {
+    marginTop: 12,
+    color: "#666",
+  },
+
   topo: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 18,
   },
-  topoDireita: { flexDirection: "row", alignItems: "center", gap: 12 },
-  titulo: { fontSize: 25, fontWeight: "bold", color: "#E27B1D" },
-  subtitulo: { fontSize: 13, color: "#666", marginTop: 2 },
+
+  topoDireita: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  titulo: {
+    fontSize: 25,
+    fontWeight: "bold",
+    color: "#E27B1D",
+  },
+
+  subtitulo: {
+    fontSize: 13,
+    color: "#666",
+    marginTop: 2,
+  },
+
   badgeRede: {
     paddingVertical: 5,
     paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
   },
-  badgeOnline: { backgroundColor: "#EAF7EE", borderColor: "#1E8449" },
-  badgeOffline: { backgroundColor: "#FFF3E6", borderColor: "#E27B1D" },
-  textoBadgeRede: { fontSize: 11, fontWeight: "800" },
-  textoBadgeOnline: { color: "#1E8449" },
-  textoBadgeOffline: { color: "#B45309" },
-  voltar: { color: "#E27B1D", fontWeight: "bold", fontSize: 15 },
-  conteudo: { flex: 1 },
+
+  badgeOnline: {
+    backgroundColor: "#EAF7EE",
+    borderColor: "#1E8449",
+  },
+
+  badgeOffline: {
+    backgroundColor: "#FFF3E6",
+    borderColor: "#E27B1D",
+  },
+
+  textoBadgeRede: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+
+  textoBadgeOnline: {
+    color: "#1E8449",
+  },
+
+  textoBadgeOffline: {
+    color: "#B45309",
+  },
+
+  voltar: {
+    color: "#E27B1D",
+    fontWeight: "bold",
+    fontSize: 15,
+  },
+
+  conteudo: {
+    flex: 1,
+  },
+
   conteudoInterno: {
     paddingBottom: 48,
     maxWidth: 900,
     width: "100%",
     alignSelf: "center",
   },
+
   cardPaciente: {
     backgroundColor: "#FFF",
     padding: 18,
@@ -1171,13 +1364,20 @@ const styles = StyleSheet.create({
     borderLeftColor: "#E27B1D",
     marginBottom: 16,
   },
+
   nomePaciente: {
     fontSize: 20,
     fontWeight: "bold",
     color: "#222",
     marginBottom: 6,
   },
-  infoPaciente: { fontSize: 13, color: "#555", marginTop: 3 },
+
+  infoPaciente: {
+    fontSize: 13,
+    color: "#555",
+    marginTop: 3,
+  },
+
   botaoNovoAtendimento: {
     backgroundColor: "#E27B1D",
     padding: 14,
@@ -1185,7 +1385,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-  textoBotaoPrincipal: { color: "#FFF", fontWeight: "bold", fontSize: 15 },
+
+  textoBotaoPrincipal: {
+    color: "#FFF",
+    fontWeight: "bold",
+    fontSize: 15,
+  },
+
   tituloSecao: {
     fontSize: 18,
     fontWeight: "bold",
@@ -1193,6 +1399,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginTop: 6,
   },
+
   cardSecao: {
     backgroundColor: "#FFF",
     padding: 16,
@@ -1201,7 +1408,13 @@ const styles = StyleSheet.create({
     borderColor: "#E5E5E5",
     marginBottom: 18,
   },
-  itemListaMed: { fontSize: 14, color: "#333", marginBottom: 4 },
+
+  itemListaMed: {
+    fontSize: 14,
+    color: "#333",
+    marginBottom: 4,
+  },
+
   botaoAdicionarMed: {
     marginTop: 12,
     padding: 12,
@@ -1211,7 +1424,13 @@ const styles = StyleSheet.create({
     borderColor: "#E27B1D",
     alignItems: "center",
   },
-  textoBotaoAdicionarMed: { color: "#E27B1D", fontWeight: "700", fontSize: 13 },
+
+  textoBotaoAdicionarMed: {
+    color: "#E27B1D",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+
   cardAtendimento: {
     backgroundColor: "#FFF",
     padding: 18,
@@ -1220,21 +1439,40 @@ const styles = StyleSheet.create({
     borderColor: "#E5E5E5",
     marginBottom: 14,
   },
-  tituloAtendimento: { fontSize: 17, fontWeight: "bold", color: "#222" },
-  dataAtendimento: { fontSize: 12, color: "#777", marginTop: 2, marginBottom: 12 },
+
+  tituloAtendimento: {
+    fontSize: 17,
+    fontWeight: "bold",
+    color: "#222",
+  },
+
+  dataAtendimento: {
+    fontSize: 12,
+    color: "#777",
+    marginTop: 2,
+    marginBottom: 12,
+  },
+
   acoesFicha: {
     flexDirection: "row",
     gap: 10,
     marginBottom: 14,
     flexWrap: "wrap",
   },
+
   botaoPdf: {
     backgroundColor: "#2C3E50",
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 8,
   },
-  textoBotaoPdf: { color: "#FFF", fontWeight: "700", fontSize: 13 },
+
+  textoBotaoPdf: {
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+
   botaoEmail: {
     backgroundColor: "#FFF3E6",
     borderWidth: 1,
@@ -1243,14 +1481,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 8,
   },
-  textoBotaoEmail: { color: "#E27B1D", fontWeight: "700", fontSize: 13 },
+
+  textoBotaoEmail: {
+    color: "#E27B1D",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+
   rotuloCampo: {
     fontSize: 12,
     fontWeight: "700",
     color: "#666",
     marginTop: 8,
   },
-  valorCampo: { fontSize: 14, color: "#222", marginTop: 2 },
+
+  valorCampo: {
+    fontSize: 14,
+    color: "#222",
+    marginTop: 2,
+  },
+
   textoEnvioRodape: {
     fontSize: 13,
     color: "#666",
@@ -1258,13 +1508,18 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 12,
   },
+
   botaoSalvarTudo: {
     backgroundColor: "#1E8449",
     padding: 14,
     borderRadius: 9,
     alignItems: "center",
   },
-  botaoDesabilitado: { opacity: 0.6 },
+
+  botaoDesabilitado: {
+    opacity: 0.6,
+  },
+
   fundoModal: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -1272,7 +1527,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
-  modalScroll: { width: "100%", maxWidth: 460, maxHeight: "90%" },
+
+  modalScroll: {
+    width: "100%",
+    maxWidth: 460,
+    maxHeight: "90%",
+  },
+
   modal: {
     width: "100%",
     maxWidth: 460,
@@ -1280,13 +1541,18 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 22,
   },
+
   tituloModal: {
     fontSize: 19,
     fontWeight: "bold",
     color: "#222",
     marginBottom: 12,
   },
-  blocoCatalogoModal: { marginBottom: 12 },
+
+  blocoCatalogoModal: {
+    marginBottom: 12,
+  },
+
   listaCatalogoModal: {
     maxHeight: 150,
     borderWidth: 1,
@@ -1294,14 +1560,26 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 6,
   },
+
   itemCatalogoModal: {
     paddingVertical: 8,
     paddingHorizontal: 6,
     borderBottomWidth: 1,
     borderBottomColor: "#F2F2F2",
   },
-  nomeCatalogoModal: { fontSize: 14, fontWeight: "700", color: "#222" },
-  detalheCatalogoModal: { fontSize: 12, color: "#666", marginTop: 2 },
+
+  nomeCatalogoModal: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#222",
+  },
+
+  detalheCatalogoModal: {
+    fontSize: 12,
+    color: "#666",
+    marginTop: 2,
+  },
+
   labelModal: {
     fontSize: 13,
     fontWeight: "600",
@@ -1309,6 +1587,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 5,
   },
+
   inputModal: {
     backgroundColor: "#F8F8F8",
     borderWidth: 1,
@@ -1318,6 +1597,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#222",
   },
+
   botaoSalvarModal: {
     backgroundColor: "#E27B1D",
     padding: 14,
@@ -1325,6 +1605,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 18,
   },
-  botaoCancelarModal: { padding: 12, alignItems: "center", marginTop: 6 },
-  textoCancelarModal: { color: "#777", fontWeight: "600" },
+
+  botaoCancelarModal: {
+    padding: 12,
+    alignItems: "center",
+    marginTop: 6,
+  },
+
+  textoCancelarModal: {
+    color: "#777",
+    fontWeight: "600",
+  },
 });

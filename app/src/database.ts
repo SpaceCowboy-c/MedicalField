@@ -59,6 +59,18 @@ const memoriaProntuarios = new Map<string, ProntuarioRow>();
 const memoriaAtendimentos = new Map<string, AtendimentoRow>();
 const memoriaMedicamentos = new Map<number, MedicamentoRow>();
 
+function parseDadosSeguro(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    console.warn("Falha ao fazer JSON.parse em dados de atendimento local.");
+    return {};
+  }
+}
+
 function ehErroLockWebOpfs(erro: unknown): boolean {
   if (Platform.OS !== "web") return false;
   const msg = erro instanceof Error ? erro.message : String(erro ?? "");
@@ -173,12 +185,7 @@ async function executarComFallback<T>(
 }
 
 export async function iniciarBanco() {
-  await executarComFallback(
-    async (banco) => {
-      await criarTabelas(banco);
-    },
-    () => undefined
-  );
+  await obterBanco();
 }
 
 export async function salvarPessoa(pessoa: PessoaLocal, sincronizado = 0) {
@@ -501,7 +508,7 @@ export async function buscarAtendimentosLocais(): Promise<AtendimentoLocal[]> {
       return resultados.map((item) => ({
         id: item.id,
         prontuarioId: item.prontuarioId,
-        dados: JSON.parse(item.dados),
+        dados: parseDadosSeguro(item.dados),
         sincronizado: item.sincronizado,
       }));
     },
@@ -511,7 +518,7 @@ export async function buscarAtendimentosLocais(): Promise<AtendimentoLocal[]> {
         .map((item) => ({
           id: item.id,
           prontuarioId: item.prontuarioId,
-          dados: JSON.parse(item.dados),
+          dados: parseDadosSeguro(item.dados),
           sincronizado: item.sincronizado,
         }))
   );
@@ -535,7 +542,7 @@ export async function buscarAtendimentosPendentes(): Promise<AtendimentoLocal[]>
       return resultados.map((item) => ({
         id: item.id,
         prontuarioId: item.prontuarioId,
-        dados: JSON.parse(item.dados),
+        dados: parseDadosSeguro(item.dados),
         sincronizado: item.sincronizado,
       }));
     },
@@ -545,7 +552,7 @@ export async function buscarAtendimentosPendentes(): Promise<AtendimentoLocal[]>
         .map((item) => ({
           id: item.id,
           prontuarioId: item.prontuarioId,
-          dados: JSON.parse(item.dados),
+          dados: parseDadosSeguro(item.dados),
           sincronizado: item.sincronizado,
         }))
   );
