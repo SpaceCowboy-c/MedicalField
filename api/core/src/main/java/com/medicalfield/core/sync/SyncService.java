@@ -42,6 +42,7 @@ public class SyncService {
     public SyncService(JdbcTemplate jdbc, Validator validator, PessoaRepository pessoaRepo,
                        ProntuarioRepository prontuarioRepo, AtendimentoRepository atendimentoRepo,
                        MedicamentosService medicamentos,
+                       //O Spring entrega aqui uma lista com todas as estratégias que existem, as duas classes que vimos.
                        @Value("${app.sync.strategy:ULTIMA_ESCRITA}") String nomeEstrategia,
                        List<ConflictStrategy> estrategias) {
         this.jdbc = jdbc;
@@ -50,7 +51,7 @@ public class SyncService {
         this.prontuarioRepo = prontuarioRepo;
         this.atendimentoRepo = atendimentoRepo;
         this.medicamentos = medicamentos;
-        // Escolhe a Strategy pelo nome configurado
+        // Aqui ele percorre a lista e pega a estratégia cujo nome é igual ao configurado. Guarda no campo strategy
         this.strategy = estrategias.stream()
                 .filter(e -> e.nome().equals(nomeEstrategia)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("Estratégia desconhecida: " + nomeEstrategia));
@@ -76,7 +77,7 @@ public class SyncService {
 
         if (d.entidadeId() != null) {
             jdbc.update("""
-                    INSERT INTO sync_operacao
+                    INSERT INTO sync_operaca
                       (id_operacao, profissional_id, entidade, entidade_id, status, resposta)
                     VALUES (?, ?, ?, ?, ?, ?::jsonb)""",
                     op.idOperacao(), prof.id(), op.entidade(), d.entidadeId(), d.status(),
@@ -154,6 +155,8 @@ public class SyncService {
         if (cliente.isEqual(servidor)) {
             return new Desfecho(id, "APLICADA", null, "Sem alterações (já sincronizado)");
         }
+        //Aqui a regra é usada. O serviço pergunta strategy.clienteVence. Se a resposta for sim, grava a versão do app. 
+        //Se não, mantém a do servidor. Ele não sabe se é última escrita ou servidor vence: só pergunta.
         if (strategy.clienteVence(cliente, servidor)) {
             aplicarCliente.run();
             return new Desfecho(id, "CONFLITO", "CLIENTE", "Versão do app aplicada (" + strategy.nome() + ")");
