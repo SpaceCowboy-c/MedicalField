@@ -50,11 +50,14 @@ type Props = {
   token: string;
   aoSair: () => void;
 };
-
+//este é o contrato do ouvinte. Quem quiser ser avisado precisa ter este método, que recebe se ficou offline ou não.
 type ObserverRede = {
   notificarMudancaRede: (offline: boolean) => void;
 };
 
+//listeners é a lista de ouvintes inscritos."
+//"inscrever adiciona um ouvinte na lista e devolve uma função para sair dela."
+//"alterarModo percorre a lista e avisa cada ouvinte. É a linha que faz o Observer funcionar."
 class MonitorRede {
   private listeners = new Set<ObserverRede>();
 
